@@ -1,0 +1,69 @@
+<img src="store/play-icon-512.png" alt="GetN2n app icon" width="96" align="right">
+
+# GetN2n for Android
+
+Get in tune. GetN2n is a guitar tuner: pick a tuning, play a string, and turn the peg until the needle sits in the green.
+
+- **Eight tunings:** Standard, Drop D, Half Step Down, Whole Step Down, DADGAD, Open D, Open G and Open E. Your choice is remembered.
+- **A dial that shows how far off you are,** in cents, with the note and octave above it.
+- **A check on each string** once it has held in tune. Tune them all and GetN2n celebrates.
+- **Private:** the audio is analyzed on the phone and never recorded, saved or sent anywhere. The app doesn't even have permission to use the internet. See the [privacy policy](https://dcgray85.github.io/getn2n/privacy.html).
+
+It's the Android version of [GetN2n for iPhone and iPad](https://github.com/dcgray85/getn2n), with the same design. The UI is Kotlin and Jetpack Compose, and the microphone is Android's `AudioRecord`. Everything else, the pitch detection and the tuner logic, is the same Swift code as on iOS: [TunerKit](https://github.com/dcgray85/TunerKit), built with the Swift SDK for Android and called from Kotlin.
+
+## Building
+
+The build compiles TunerKit's Swift code for Android, so it needs a Swift toolchain as well as Android's tools. The defaults assume a Mac; on another machine, set the paths listed in `gradle.properties`.
+
+**What to install:**
+
+1. **Android Studio,** with the Android SDK (API 37) and NDK r30 (`30.0.16248370`), from its SDK Manager.
+2. **[swiftly](https://www.swift.org/install/),** then Swift 6.4.4 and its Swift SDK for Android:
+   ```sh
+   swiftly install 6.4.4
+   swiftly run swift sdk install https://download.swift.org/swift-6.4.4-release/android-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_android.artifactbundle.tar.gz \
+       --checksum 02cbb6152920de71709c135d21e4b6797ee136825f834ed68396246f4a20f770 +6.4.4
+   ```
+3. **Link the Swift SDK to the NDK:**
+   ```sh
+   ANDROID_NDK_HOME=~/Library/Android/sdk/ndk/30.0.16248370 \
+       ~/Library/org.swift.swiftpm/swift-sdks/swift-6.4.4-RELEASE_android.artifactbundle/swift-android/scripts/setup-android-sdk.sh
+   ```
+4. **JDK 25,** which swift-java's code generator needs. The build finds it with `/usr/libexec/java_home -v 25`, or set `tunerkit.javaHome`.
+
+**Then:**
+
+```sh
+./gradlew assembleDebug              # the app, with the Swift side
+./gradlew installDebug               # onto a connected phone or emulator
+./gradlew testDebugUnitTest          # Kotlin unit tests
+./gradlew connectedDebugAndroidTest  # tests through the Swift libraries, on a device
+```
+
+The first build clones TunerKit from GitHub into `.tunerkit/`, at the commit pinned in `gradle.properties`, and compiles it. That takes a few minutes; later builds reuse it. To build against your own TunerKit checkout instead, add `tunerkit.dir=../TunerKit` to `local.properties`.
+
+The app runs on Android 9 (API 28) and later, on 64-bit ARM phones, in portrait. The Swift libraries add about 20 MB.
+
+## Screenshot mode
+
+Debug builds can replace the microphone with a script of pitches. That's handy on the emulator, whose microphone hears nothing:
+
+```sh
+# E and A tuned, D 18 cents flat
+adb shell "am start -S -n com.dcgray.getn2n/.MainActivity --es screenshot '40:0,45:0,50:-18'"
+```
+
+Each step is `<MIDI note>:<cents>`, or `-` for silence, played for 1.5 seconds; the last one holds. `--es tuningName 'Drop D'` starts in another tuning. Release builds leave this out.
+
+## The repo
+
+| Path | What |
+|---|---|
+| `app/src/main/java/com/dcgray/getn2n/audio/` | The microphone, and the scripted input for screenshot mode. |
+| `app/src/main/java/com/dcgray/getn2n/tuner/` | Runs TunerKit's tuner on a dedicated audio thread and publishes what to show. |
+| `app/src/main/java/com/dcgray/getn2n/ui/` | The Compose screens: the tuner, the dial, the sunburst, and the microphone permission. |
+| `app/build.gradle.kts` | The Gradle tasks that check out TunerKit and build its Swift code for Android. |
+| `scripts/make-icons.swift` | Makes the launcher and Play Store icons from the iOS app's icon. |
+| `store/` | The Play Store icon. |
+
+[CLAUDE.md](CLAUDE.md) explains the architecture, the Swift build and the tests.
