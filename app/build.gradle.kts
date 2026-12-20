@@ -1,4 +1,5 @@
 import java.io.ByteArrayOutputStream
+import java.util.Properties
 import javax.inject.Inject
 
 plugins {
@@ -104,11 +105,90 @@ abstract class SwiftBridgeTask : DefaultTask() {
     }
 }
 
+/**
+ * Checks out TunerKit at [revision] into [checkoutDir]: clones it the first
+ * time, and fetches only when the revision isn't there yet. The checkout is
+ * the build's own copy, so local changes in it are discarded.
+ */
+abstract class CheckoutTunerKitTask : DefaultTask() {
+
+    @get:Inject abstract val exec: ExecOperations
+
+    @get:Input abstract val repository: Property<String>
+    @get:Input abstract val revision: Property<String>
+    /** Not an output: Swift builds inside it, which Gradle shouldn't track. */
+    @get:Internal abstract val checkoutDir: DirectoryProperty
+
+    init {
+        // Cheap when nothing changed (a rev-parse), and it must notice a new revision.
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    fun checkout() {
+        val dir = checkoutDir.get().asFile
+        val rev = revision.get()
+        if (!dir.resolve(".git").isDirectory) {
+            dir.deleteRecursively()
+            dir.parentFile.mkdirs()
+            git(dir.parentFile, "clone", "--no-checkout", repository.get(), dir.name)
+        }
+        // The commit, with its files there (a clone with --no-checkout has neither yet).
+        val checkedOut = dir.resolve("Package.swift").isFile
+        if (checkedOut && git(dir, "rev-parse", "HEAD", ignoreFailure = true) == rev) return
+        if (git(dir, "cat-file", "-e", "$rev^{commit}", ignoreFailure = true) == null) {
+            git(dir, "remote", "set-url", "origin", repository.get())
+            git(dir, "fetch", "origin")
+            if (git(dir, "cat-file", "-e", "$rev^{commit}", ignoreFailure = true) == null) {
+                throw GradleException(
+                    "tunerkit.revision $rev isn't in ${repository.get()}. Has it been pushed? " +
+                        "Use a full commit hash."
+                )
+            }
+        }
+        git(dir, "checkout", "--force", "--detach", rev)
+        logger.lifecycle("TunerKit checked out at ${rev.take(7)} in $dir")
+    }
+
+    /** Runs git in [dir]; its output, or null if it failed and [ignoreFailure]. */
+    private fun git(dir: File, vararg args: String, ignoreFailure: Boolean = false): String? {
+        val out = ByteArrayOutputStream()
+        val result = exec.exec {
+            workingDir = dir
+            commandLine("git", *args)
+            standardOutput = out
+            errorOutput = if (ignoreFailure) ByteArrayOutputStream() else System.err
+            isIgnoreExitValue = ignoreFailure
+        }
+        return if (result.exitValue == 0) out.toString().trim() else null
+    }
+}
+
 /** A Gradle property, or a default. */
 fun setting(name: String, default: () -> String): Provider<String> =
     providers.gradleProperty(name).orElse(providers.provider(default))
 
-val tunerKitDir = rootProject.layout.projectDirectory.dir(providers.gradleProperty("tunerkit.dir").get())
+/**
+ * Your own TunerKit checkout, if you named one: `tunerkit.dir` as a Gradle
+ * property (-P), or in local.properties. Relative to this project's root.
+ */
+val localTunerKit: String? = providers.gradleProperty("tunerkit.dir")
+    .orElse(
+        providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.map { text ->
+            Properties().apply { load(text.reader()) }.getProperty("tunerkit.dir") ?: ""
+        }
+    )
+    .orNull?.takeIf { it.isNotBlank() }
+
+val checkoutTunerKit = tasks.register<CheckoutTunerKitTask>("checkoutTunerKit") {
+    group = "build"
+    description = "Checks out TunerKit from GitHub at tunerkit.revision, into .tunerkit/."
+    repository.set(providers.gradleProperty("tunerkit.repository"))
+    revision.set(providers.gradleProperty("tunerkit.revision"))
+    checkoutDir.set(rootProject.layout.projectDirectory.dir(".tunerkit/TunerKit"))
+}
+
+val tunerKitDir: Directory = rootProject.layout.projectDirectory.dir(localTunerKit ?: ".tunerkit/TunerKit")
 val home = System.getProperty("user.home")
 
 /** JDK 25, which swift-java's plugin needs; the app itself compiles to Java 17. */
@@ -120,6 +200,7 @@ val swiftJavaHome: Provider<String> = providers.gradleProperty("tunerkit.javaHom
 val buildSwiftBridge = tasks.register<SwiftBridgeTask>("buildSwiftBridge") {
     group = "build"
     description = "Builds TunerKit's Android bridge with the Swift SDK for Android."
+    if (localTunerKit == null) dependsOn(checkoutTunerKit)
     bridgeDir.set(tunerKitDir.dir("AndroidBridge"))
     swiftSources.from(
         tunerKitDir.file("Package.swift"), tunerKitDir.dir("Sources"),

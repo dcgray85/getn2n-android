@@ -8,3 +8,5 @@ build/
 /captures
 .externalNativeBuild
 .cxx
+# TunerKit, checked out by the build (checkoutTunerKit)
+/.tunerkit/

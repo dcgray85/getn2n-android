@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **GetN2n for Android**, the guitar tuner. The iOS app is `../Tuner`.
 - **UI:** Kotlin and Jetpack Compose.
 - **Microphone:** Android's `AudioRecord`.
-- **Everything else** comes from the Swift package **TunerKit** (`../TunerKit`): pitch detection (the DSP), the tuner logic (smoothing, fading, per-string checks, celebrations) and the tunings. The app calls it through TunerKit's Kotlin bridge, `../TunerKit/AndroidBridge` (`AndroidTuner`).
+- **Everything else** comes from the Swift package **TunerKit** ([github.com/dcgray85/TunerKit](https://github.com/dcgray85/TunerKit)): pitch detection (the DSP), the tuner logic (smoothing, fading, per-string checks, celebrations) and the tunings. The app calls it through TunerKit's Kotlin bridge, `AndroidBridge` in that repo (`AndroidTuner`).
 
 **Don't reimplement tuner logic in Kotlin:** change it in TunerKit, so iOS and Android stay the same.
 
@@ -22,21 +22,25 @@ Gradle 9.8, AGP 9.5 (built-in Kotlin 2.4), Compose BOM 2026.05. The Android sett
 - portrait only.
 
 ```sh
-./gradlew assembleDebug                # builds the Swift bridge too (task buildSwiftBridge)
+./gradlew assembleDebug                # checks out TunerKit and builds the Swift bridge too
 ./gradlew installDebug
 ./gradlew testDebugUnitTest            # JVM tests (state mapping)
 ./gradlew connectedDebugAndroidTest    # on a running emulator or device: the bridge and the engine
 ./gradlew assembleRelease              # R8 on; needs a signing config to install
 ```
 
-**The Swift side** is built by `buildSwiftBridge` in `app/build.gradle.kts`. It runs `swift build` in `../TunerKit/AndroidBridge` with the Swift SDK for Android, through `swiftly`. Gradle reruns it only when TunerKit's or the bridge's Swift sources change. It produces two things under `app/build/generated/swift/`:
+**Where TunerKit comes from:** GitHub, at the commit pinned in `gradle.properties` (`tunerkit.repository` and `tunerkit.revision`, a full hash). The `checkoutTunerKit` task clones it into `.tunerkit/TunerKit` (ignored by git) and checks out that commit. It needs the network only for the first build and when the revision changes. The folder survives `./gradlew clean`, so Swift's build cache does too. Treat it as the build's own copy: a checkout discards edits made in it.
+- **To change TunerKit and the app together,** add `tunerkit.dir=../TunerKit` to `local.properties` (or pass `-Ptunerkit.dir=../TunerKit`). The build then uses your checkout as it is, and skips `checkoutTunerKit`.
+- **After pushing a TunerKit change,** set `tunerkit.revision` to its full commit hash, and keep it in step with the iOS app's `Package.resolved`.
+
+**The Swift side** is built by `buildSwiftBridge` in `app/build.gradle.kts`. It runs `swift build` in TunerKit's `AndroidBridge` with the Swift SDK for Android, through `swiftly`. Gradle reruns it only when TunerKit's or the bridge's Swift sources change. It produces two things under `app/build/generated/swift/`:
 - **`jniLibs/arm64-v8a/`** (15 files): `libTunerAndroid.so`, `libSwiftJava.so`, twelve Swift runtime libraries, and the NDK's `libc++_shared.so`;
 - **`java/`:** the generated wrapper `com.dcgray.tunerkit.AndroidTuner`, plus swift-java's Java runtime (`org.swift.swiftkit.core`, SwiftKitCore), copied from its sources because it isn't on Maven. The copy drops two `jdk.jfr` annotations Android doesn't have.
 
 **Toolchain requirements,** with defaults in `gradle.properties`; override them with `-P` or in `~/.gradle/gradle.properties`:
 - **swiftly** with Swift 6.4.4, and the `swift-6.4.4-RELEASE_android` SDK set up against NDK r30 (`30.0.16248370`). See TunerKit's `CLAUDE.md`, "Android".
 - **JDK 25** for swift-java's code generator, found with `/usr/libexec/java_home -v 25`, or set `tunerkit.javaHome`. The app itself compiles to Java 17.
-- `tunerkit.dir` (default `../TunerKit`), `tunerkit.swiftly`, `tunerkit.swiftSdkDir` and `tunerkit.ndkDir`.
+- `tunerkit.swiftly`, `tunerkit.swiftSdkDir` and `tunerkit.ndkDir`, for a toolchain in another place.
 
 **Every Swift library is aligned for 16 KB pages** (Android 15+ and Google Play require it), and AGP strips them through the NDK (`ndkVersion`). R8 keep rules for the bridge and SwiftKitCore are in `app/proguard-rules.pro`; JNI looks these classes up by name.
 
