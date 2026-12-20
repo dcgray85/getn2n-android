@@ -1,0 +1,75 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+**GetN2n for Android**, the guitar tuner. The iOS app is `../Tuner`.
+- **UI:** Kotlin and Jetpack Compose.
+- **Microphone:** Android's `AudioRecord`.
+- **Everything else** comes from the Swift package **TunerKit** (`../TunerKit`): pitch detection (the DSP), the tuner logic (smoothing, fading, per-string checks, celebrations) and the tunings. The app calls it through TunerKit's Kotlin bridge, `../TunerKit/AndroidBridge` (`AndroidTuner`).
+
+**Don't reimplement tuner logic in Kotlin:** change it in TunerKit, so iOS and Android stay the same.
+
+The plan and its status are in `../Tuner/docs/plans/tunerkit-and-android.md` (step 6).
+
+## Build and test
+
+Gradle 9.8, AGP 9.5 (built-in Kotlin 2.4), Compose BOM 2026.05. The Android settings:
+- `applicationId` and `namespace` are `com.dcgray.getn2n`, the same as the iOS bundle ID;
+- minSdk 28 and target/compile SDK 37;
+- arm64-v8a only;
+- portrait only.
+
+```sh
+./gradlew assembleDebug                # builds the Swift bridge too (task buildSwiftBridge)
+./gradlew installDebug
+./gradlew testDebugUnitTest            # JVM tests (state mapping)
+./gradlew connectedDebugAndroidTest    # on a running emulator or device: the bridge and the engine
+./gradlew assembleRelease              # R8 on; needs a signing config to install
+```
+
+**The Swift side** is built by `buildSwiftBridge` in `app/build.gradle.kts`. It runs `swift build` in `../TunerKit/AndroidBridge` with the Swift SDK for Android, through `swiftly`. Gradle reruns it only when TunerKit's or the bridge's Swift sources change. It produces two things under `app/build/generated/swift/`:
+- **`jniLibs/arm64-v8a/`** (15 files): `libTunerAndroid.so`, `libSwiftJava.so`, twelve Swift runtime libraries, and the NDK's `libc++_shared.so`;
+- **`java/`:** the generated wrapper `com.dcgray.tunerkit.AndroidTuner`, plus swift-java's Java runtime (`org.swift.swiftkit.core`, SwiftKitCore), copied from its sources because it isn't on Maven. The copy drops two `jdk.jfr` annotations Android doesn't have.
+
+**Toolchain requirements,** with defaults in `gradle.properties`; override them with `-P` or in `~/.gradle/gradle.properties`:
+- **swiftly** with Swift 6.4.4, and the `swift-6.4.4-RELEASE_android` SDK set up against NDK r30 (`30.0.16248370`). See TunerKit's `CLAUDE.md`, "Android".
+- **JDK 25** for swift-java's code generator, found with `/usr/libexec/java_home -v 25`, or set `tunerkit.javaHome`. The app itself compiles to Java 17.
+- `tunerkit.dir` (default `../TunerKit`), `tunerkit.swiftly`, `tunerkit.swiftSdkDir` and `tunerkit.ndkDir`.
+
+**Every Swift library is aligned for 16 KB pages** (Android 15+ and Google Play require it), and AGP strips them through the NDK (`ndkVersion`). R8 keep rules for the bridge and SwiftKitCore are in `app/proguard-rules.pro`; JNI looks these classes up by name.
+
+## Architecture
+
+- **`audio/`**
+  - `AudioInput` is the interface: a sample rate and a blocking `read`.
+  - `Microphone` opens `AudioRecord` at 48 kHz, mono, `ENCODING_PCM_FLOAT`. It uses the UNPROCESSED source if the device supports it, otherwise VOICE_RECOGNITION; both avoid automatic gain. Failures throw `AudioInputException` with a message for the user.
+- **`tuner/TunerEngine`:** owns the Swift `AndroidTuner` and runs on **one dedicated thread** ("TunerAudio"). The tuner isn't thread-safe, and its `SwiftArena.ofConfined()` is tied to that thread.
+  - `run()` opens the input and reads 0.1 s chunks until cancelled. For each chunk it applies queued commands, calls `process`, and publishes a `TunerUiState` to a `StateFlow`.
+  - `setTuning` and `startOver` queue commands through a `Channel`.
+  - The tuner lives as long as the engine, so a pause keeps the checks. `close()` frees it on its thread.
+- **`tuner/TunerUiState`:** a snapshot of the tuner's getters, with the mapping helpers (`stateKind`, `tunedMask`).
+- **`tuner/TunerViewModel`** (`AndroidViewModel`): holds the engine, starts and stops its audio job, and saves the tuning in SharedPreferences (`tuningName`; names are ids, as on iOS).
+- **`ui/`**
+  - **`MicrophonePermissionGate`:** asks for `RECORD_AUDIO`, and offers Settings once Android stops prompting.
+  - **`TunerRoute`:** runs the microphone only while the app is visible, using `LifecycleStartEffect`, as on iOS. Back from the background, the checks clear; a configuration change keeps them.
+  - **`TunerScreen`:** the picker, readout, cents meter and string row. It's plain for now; the iOS design (dial, sunburst) comes later.
+
+## App icon
+
+The icon is the iOS app's icon, as an adaptive icon (`res/mipmap-anydpi/ic_launcher.xml`):
+- **Background layer:** the iOS tile's colour, `#08090D`.
+- **Foreground layer:** the artwork at five densities, with the tile's rim faded out. It's scaled to 76 of the icon's 108 dp, so the tuner arc's tick tips stay inside the safe zone in every launcher shape.
+- **Play Store icon:** `store/play-icon-512.png`, upload it in the Play Console.
+- **If the iOS icon changes,** regenerate all of these with `scripts/make-icons.swift`; its header has the command.
+
+- **Monochrome layer** for themed icons (Android 13+): `res/drawable/ic_launcher_monochrome.xml`, a hand-drawn vector silhouette of the same design (arc and needle, E, headstock and pegs). Only its shape matters; the launcher tints it. It isn't generated by the script, so redraw it if the design changes. Pixel shows themed icons on the home screen only, not in the app drawer.
+
+## Testing approach
+
+- **Instrumented tests** (`app/src/androidTest`) run through the real Swift libraries on a device:
+  - `AndroidTunerBridgeTest` calls `AndroidTuner` directly;
+  - `TunerEngineTest` drives the engine with `SyntheticInput`, plucked strings in place of the microphone.
+- **JVM tests** (`app/src/test`) cover pure Kotlin only; they can't load the Swift libraries.
+- **The DSP and tuner-logic tests** live in TunerKit (`swift test`, and `scripts/android-test.sh --run` on Android).

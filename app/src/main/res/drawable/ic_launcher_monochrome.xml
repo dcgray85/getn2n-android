@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Themed-icon layer (Android 13+): a one-colour silhouette of the app icon,
+  which the launcher tints to match the wallpaper. Only the shape (alpha)
+  matters. Same 108 x 108 canvas as the other layers; everything stays inside
+  the 66 dp safe circle around (54, 54).
+
+  Top to bottom, as in the full-colour icon: the tuner arc with its ticks and
+  centre needle, the note "E", and the headstock with three tuning pegs per
+  side (string posts cut out of it).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Arc: centre (54, 64), radius 36, from 60 degrees left of vertical to 60 right. -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M22.82,46 A36,36 0 0,1 85.18,46" />
+
+    <!-- Ticks every 15 degrees (radius 30 to 34.5); the centre one is the needle. -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M28.02,49 L24.12,46.75
+                          M32.79,42.79 L29.6,39.6
+                          M39,38.02 L36.75,34.12
+                          M46.24,35.02 L45.07,30.67
+                          M61.76,35.02 L62.93,30.67
+                          M69,38.02 L71.25,34.12
+                          M75.21,42.79 L78.4,39.6
+                          M79.98,49 L83.88,46.75" />
+
+    <!-- Needle, pointing straight up: in tune. -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:pathData="M54,25.5 L54,35" />
+
+    <!-- The note: E. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M51,37.5 h6 v1.8 h-4 v1.5 h3.5 v1.7 h-3.5 v1.6 h4 v1.8 h-6 Z" />
+
+    <!-- Headstock: a tapered plate with a curved top, string posts cut out (even-odd). -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M43.5,51 Q48.5,47 54,49 Q59.5,47 64.5,51 L62.5,88 L45.5,88 Z
+                          M47.9,56 a1.6,1.6 0 1,0 3.2,0 a1.6,1.6 0 1,0 -3.2,0 Z
+                          M47.9,64 a1.6,1.6 0 1,0 3.2,0 a1.6,1.6 0 1,0 -3.2,0 Z
+                          M47.9,72 a1.6,1.6 0 1,0 3.2,0 a1.6,1.6 0 1,0 -3.2,0 Z
+                          M56.9,56 a1.6,1.6 0 1,0 3.2,0 a1.6,1.6 0 1,0 -3.2,0 Z
+                          M56.9,64 a1.6,1.6 0 1,0 3.2,0 a1.6,1.6 0 1,0 -3.2,0 Z
+                          M56.9,72 a1.6,1.6 0 1,0 3.2,0 a1.6,1.6 0 1,0 -3.2,0 Z" />
+
+    <!-- Tuning pegs: a shaft into the headstock and a button, three per side. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M39.5,55 h5 v2 h-5 Z M33.5,53.2 h7 v5.6 h-7 Z
+                          M39.5,63 h5 v2 h-5 Z M33.5,61.2 h7 v5.6 h-7 Z
+                          M39.5,71 h5 v2 h-5 Z M33.5,69.2 h7 v5.6 h-7 Z
+                          M63.5,55 h5 v2 h-5 Z M67.5,53.2 h7 v5.6 h-7 Z
+                          M63.5,63 h5 v2 h-5 Z M67.5,61.2 h7 v5.6 h-7 Z
+                          M63.5,71 h5 v2 h-5 Z M67.5,69.2 h7 v5.6 h-7 Z" />
+</vector>
