@@ -4,47 +4,57 @@ import android.Manifest
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.RequiresPermission
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,7 +64,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dcgray.getn2n.tuner.TunerUiState
 import com.dcgray.getn2n.tuner.TunerUiState.Status
 import com.dcgray.getn2n.tuner.TunerViewModel
-import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /** The tuner, with its microphone running while the screen is visible. */
@@ -78,6 +88,7 @@ fun TunerRoute(viewModel: TunerViewModel = viewModel()) {
     TunerScreen(state, viewModel.tuningNames, viewModel::selectTuning)
 }
 
+/** The iOS app's TunerView, for Compose. Draw it over a [SunburstBackground]. */
 @Composable
 fun TunerScreen(
     state: TunerUiState,
@@ -89,154 +100,263 @@ fun TunerScreen(
         if (state.celebrations > 0) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
     }
 
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        TuningPicker(state.tuningName, tuningNames, onSelectTuning)
-        Spacer(Modifier.weight(1f))
-        AnimatedVisibility(state.allInTune) {
-            Text("✓ All strings in tune", color = InTune, fontWeight = FontWeight.SemiBold,
-                 style = MaterialTheme.typography.titleMedium)
+    Box(Modifier.fillMaxSize()) {
+        CelebrationGlow(state.celebrations)
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            TuningPicker(state.tuningName, tuningNames, onSelectTuning)
+            Spacer(Modifier.weight(1f))
+            AllInTuneBanner(state.allInTune)
+            NoteReadout(state)
+            Spacer(Modifier.weight(1f))
+            StringRow(state)
         }
-        Readout(state)
-        Spacer(Modifier.height(24.dp))
-        CentsMeter(cents = if (state.hasNote) state.cents else 0.0,
-                   inTune = state.isInTune, active = state.status == Status.Hearing)
-        Spacer(Modifier.weight(1f))
-        StringRow(state)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** A pill showing the current tuning; tap it for the menu of tunings. */
 @Composable
 private fun TuningPicker(selected: String, names: List<String>, onSelect: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-        OutlinedTextField(
-            value = selected,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("Tuning") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            for (name in names) {
-                DropdownMenuItem(text = { Text(name) }, onClick = {
-                    onSelect(name)
-                    expanded = false
-                })
-            }
-        }
-    }
-}
-
-/** The note and how far off it is, or what's going on when there's no note. */
-@Composable
-private fun Readout(state: TunerUiState) {
-    Box(Modifier.height(160.dp), contentAlignment = Alignment.Center) {
-        when {
-            state.status == Status.Failed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Microphone unavailable", style = MaterialTheme.typography.titleMedium)
-                Text(state.failure.orEmpty(), style = MaterialTheme.typography.bodySmall)
-            }
-            state.hasNote -> Column(
-                Modifier.alpha(if (state.status == Status.Faded) 0.45f else 1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
+    Box {
+        Surface(
+            onClick = { expanded = true },
+            shape = CircleShape,
+            color = Glass,
+            border = BorderStroke(1.dp, GlassEdge),
+            modifier = Modifier.semantics {
+                contentDescription = "Tuning: $selected"
+                role = Role.DropdownList
+            },
+        ) {
+            Row(
+                Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(state.noteName, fontSize = 96.sp, fontWeight = FontWeight.Bold,
-                         color = if (state.isInTune) InTune else MaterialTheme.colorScheme.onBackground)
-                    Text("${state.octave}", fontSize = 28.sp, modifier = Modifier.padding(bottom = 20.dp))
-                }
-                Text(centsText(state.cents, state.isInTune),
-                     color = if (state.isInTune) InTune else OutOfTune,
-                     style = MaterialTheme.typography.titleMedium)
+                Text(selected, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Primary)
+                UpDownChevrons()
             }
-            state.status == Status.Starting -> Text("Starting the microphone…")
-            else -> Text("Play a string", style = MaterialTheme.typography.headlineSmall,
-                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
+                     shape = RoundedCornerShape(16.dp)) {
+            for (name in names) {
+                DropdownMenuItem(
+                    text = { Text(name, fontSize = 17.sp) },
+                    leadingIcon = {
+                        // Every item keeps the check's space, so the names line up.
+                        Box(Modifier.width(18.dp)) { if (name == selected) CheckMark() }
+                    },
+                    onClick = {
+                        onSelect(name)
+                        expanded = false
+                    },
+                )
+            }
         }
     }
 }
 
-private fun centsText(cents: Double, inTune: Boolean): String {
-    val rounded = cents.roundToInt()
-    return when {
-        inTune -> "In tune"
-        rounded > 0 -> "$rounded cents sharp"
-        else -> "${abs(rounded)} cents flat"
-    }
-}
-
-/** -50 to +50 cents, the in-tune band (±2) in green, and a needle. */
+/** "All strings in tune", above the note. Always laid out, so showing it doesn't move the note. */
 @Composable
-private fun CentsMeter(cents: Double, inTune: Boolean, active: Boolean) {
-    val position by animateFloatAsState((cents.coerceIn(-50.0, 50.0) / 50.0).toFloat(), label = "needle")
-    val needleColor = when {
-        !active -> Color.Gray
-        inTune -> InTune
-        else -> OutOfTune
-    }
-    Canvas(
-        Modifier.fillMaxWidth().height(48.dp)
-            .semantics { contentDescription = "Tuning meter" }
+private fun AllInTuneBanner(shown: Boolean) {
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(300), label = "banner")
+    val scale by animateFloatAsState(
+        if (shown) 1f else 0.8f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "banner scale",
+    )
+    Row(
+        Modifier.alpha(alpha).scale(scale).then(if (shown) Modifier else Modifier.clearAndSetSemantics {}),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val mid = size.width / 2
-        val y = size.height / 2
-        drawLine(Color.LightGray, Offset(0f, y), Offset(size.width, y), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
-        val band = size.width / 2 * (2f / 50f)
-        drawLine(InTune.copy(alpha = 0.35f), Offset(mid - band, y), Offset(mid + band, y), strokeWidth = 12.dp.toPx())
-        for (tick in -5..5) {
-            val x = mid + tick * size.width / 10 * 0.98f
-            val h = if (tick == 0) size.height * 0.45f else size.height * 0.2f
-            drawLine(Color.Gray, Offset(x, y - h), Offset(x, y + h), strokeWidth = 1.5.dp.toPx())
-        }
-        val x = mid + position * size.width / 2 * 0.98f
-        drawLine(needleColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+        CheckBadge(22.dp)
+        Text("All strings in tune", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = InTune)
     }
 }
 
-/** The tuning's strings, low to high: the one being heard picked out, and a check on each tuned one. */
+/**
+ * The big note name, cents, and the dial. The dial is always shown: with no
+ * note it rests at 0 and a status takes the note's place. The note's space is
+ * kept either way, so the dial never moves. A faded note (its string has gone
+ * quiet) is dimmed, with a prompt to play again, so it doesn't look stuck.
+ */
+@Composable
+private fun NoteReadout(state: TunerUiState) {
+    val faded = state.status == Status.Faded
+    val dim by animateFloatAsState(if (faded) 0.3f else 1f, tween(300), label = "faded")
+    val hasNote = state.hasNote
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.alpha(dim), contentAlignment = Alignment.Center) {
+            // Laid out even with no note (as a stand-in A2), to keep its space.
+            NoteHeader(
+                name = if (hasNote) state.noteName else "A",
+                octave = if (hasNote) state.octave else 2,
+                cents = state.cents,
+                inTune = state.isInTune,
+                modifier = Modifier.alpha(if (hasNote) 1f else 0f)
+                    .then(if (hasNote) Modifier else Modifier.clearAndSetSemantics {}),
+            )
+            if (!hasNote) Status(state)
+        }
+
+        Dial(
+            cents = if (hasNote) state.cents else 0.0,
+            inTune = hasNote && state.isInTune,
+            resting = !hasNote,
+            modifier = Modifier.alpha(dim),
+        )
+
+        Text(
+            "Play the string again",
+            fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Secondary,
+            modifier = Modifier.alpha(1f - (dim - 0.3f) / 0.7f)
+                .then(if (faded) Modifier else Modifier.clearAndSetSemantics {}),
+        )
+    }
+}
+
+@Composable
+private fun NoteHeader(name: String, octave: Int, cents: Double, inTune: Boolean, modifier: Modifier = Modifier) {
+    val color by animateColorAsState(if (inTune) InTune else Primary, tween(200), label = "note colour")
+    Column(
+        modifier,
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(name, fontSize = 120.sp, fontWeight = FontWeight.Bold, color = color,
+                 lineHeight = 120.sp, modifier = Modifier.alignByBaseline())
+            Text("$octave", fontSize = 28.sp, color = color.copy(alpha = 0.6f),
+                 modifier = Modifier.alignByBaseline())
+        }
+        Text(centsText(cents), fontSize = 20.sp, color = Secondary)
+    }
+}
+
+/** "+12 cents", "-12 cents", "0 cents": whole cents, never "-0". */
+internal fun centsText(cents: Double): String {
+    val rounded = cents.roundToInt()
+    return if (rounded > 0) "+$rounded cents" else "$rounded cents"
+}
+
+/** What's shown in the note's place when there's no note. */
+@Composable
+private fun Status(state: TunerUiState) {
+    when (state.status) {
+        Status.Starting -> CircularProgressIndicator(color = Secondary, strokeWidth = 3.dp)
+        Status.Failed -> Column(
+            Modifier.padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Microphone unavailable", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Primary)
+            Text(state.failure.orEmpty(), fontSize = 13.sp, color = Secondary, textAlign = TextAlign.Center)
+        }
+        else -> Text("Play a string", fontSize = 22.sp, color = Secondary)
+    }
+}
+
+/**
+ * The tuning's strings, low to high: the one being heard picked out, and a
+ * check on each one that has been held in tune. When they're all done, the
+ * chips pop up one after another, low to high.
+ */
 @Composable
 private fun StringRow(state: TunerUiState) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+    val raised = remember { mutableStateListOf<Int>() }
+    LaunchedEffect(state.celebrations) {
+        if (state.celebrations == 0) return@LaunchedEffect
+        for (index in state.stringNames.indices) {
+            raised += index
+            delay(90)
+        }
+        delay(200)
+        raised.clear()
+    }
+
+    Row(
+        Modifier
+            .background(Glass, CircleShape)
+            .border(1.dp, GlassEdge, CircleShape)
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         state.stringNames.forEachIndexed { index, name ->
-            val heard = index == state.heardString && state.hasNote
-            val tuned = index in state.tunedStrings
-            Box(contentAlignment = Alignment.TopEnd) {
-                Surface(
-                    shape = CircleShape,
-                    color = when {
-                        heard && state.isInTune -> InTune
-                        heard -> OutOfTune
-                        else -> MaterialTheme.colorScheme.secondaryContainer
-                    },
-                    border = if (tuned && !heard) BorderStroke(2.dp, InTune) else null,
-                    modifier = Modifier.size(44.dp).semantics {
-                        contentDescription = name + (if (tuned) ", in tune" else "") + (if (heard) ", playing" else "")
-                    },
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(name, fontWeight = FontWeight.SemiBold,
-                             color = if (heard) Color.White else MaterialTheme.colorScheme.onSecondaryContainer)
-                    }
-                }
-                if (tuned) Text("✓", color = InTune, fontWeight = FontWeight.Bold)
-            }
+            StringChip(
+                name = name,
+                heard = state.hasNote && index == state.heardString,
+                inTune = state.isInTune,
+                tuned = index in state.tunedStrings,
+                raised = index in raised,
+            )
         }
     }
 }
 
-@Preview(showBackground = true)
+@Composable
+private fun StringChip(name: String, heard: Boolean, inTune: Boolean, tuned: Boolean, raised: Boolean) {
+    val fill by animateColorAsState(
+        when {
+            heard && inTune -> InTune
+            heard -> OutOfTune
+            else -> Color.Transparent
+        }, tween(200), label = "chip fill",
+    )
+    val ring by animateColorAsState(if (tuned && !heard) InTune else Color.Transparent, tween(300), label = "ring")
+    val text by animateColorAsState(
+        when {
+            heard -> Color.White
+            tuned -> InTune
+            else -> Primary
+        }, tween(200), label = "chip text",
+    )
+    val scale by animateFloatAsState(
+        if (raised) 1.25f else 1f,
+        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "raised",
+    )
+
+    Box(
+        Modifier
+            .scale(scale)
+            .size(40.dp)
+            .clearAndSetSemantics {
+                contentDescription = name + (if (tuned) ", in tune" else "") + (if (heard) ", playing" else "")
+            },
+    ) {
+        Box(
+            Modifier.matchParentSize().background(fill, CircleShape).border(2.dp, ring, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = text)
+        }
+        AnimatedVisibility(
+            tuned,
+            enter = scaleIn() + fadeIn(),
+            exit = scaleOut() + fadeOut(),
+            modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp),
+        ) {
+            CheckBadge(15.dp)
+        }
+    }
+}
+
+@Preview(widthDp = 400, heightDp = 860)
 @Composable
 private fun TunerScreenPreview() {
     GetN2nTheme {
+        SunburstBackground()
         TunerScreen(
             TunerUiState(
                 tuningName = "Standard", stringNames = listOf("E", "A", "D", "G", "B", "E"),
-                status = Status.Hearing, noteName = "D", octave = 3, cents = -12.0,
+                status = Status.Hearing, noteName = "D", octave = 3, cents = -18.0,
                 heardString = 2, tunedStrings = setOf(0, 1),
             ),
             tuningNames = listOf("Standard", "Drop D"),

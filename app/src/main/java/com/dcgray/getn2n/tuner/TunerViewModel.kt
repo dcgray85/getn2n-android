@@ -5,8 +5,11 @@ import android.app.Application
 import androidx.annotation.RequiresPermission
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.dcgray.getn2n.ScreenshotMode
 import com.dcgray.getn2n.audio.Microphone
+import com.dcgray.getn2n.audio.ScriptedInput
 import com.dcgray.tunerkit.AndroidTuner
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
@@ -15,8 +18,11 @@ import kotlinx.coroutines.launch
 /**
  * The tuner screen's state holder. Owns a [TunerEngine] and runs its audio
  * while the screen is visible ([start] and [stop]); remembers the tuning.
+ *
+ * [launch] holds the activity's intent extras: in a debug build, a
+ * [ScreenshotMode] script there replaces the microphone.
  */
-class TunerViewModel(application: Application) : AndroidViewModel(application) {
+class TunerViewModel(application: Application, launch: SavedStateHandle) : AndroidViewModel(application) {
 
     private val prefs = application.getSharedPreferences("tuner", 0)
     private val microphone = Microphone(application)
@@ -24,9 +30,13 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
     /** The tunings the picker offers, in order. */
     val tuningNames: List<String> = AndroidTuner.tuningNames().toList()
 
+    private val extra = { name: String -> launch.get<Any>(name) as? String }
+    private val script = ScreenshotMode.script(extra)
+
     private val engine = TunerEngine(
-        tuningName = prefs.getString(KEY_TUNING, null)?.takeIf { it in tuningNames } ?: tuningNames.first(),
-        openInput = @Suppress("MissingPermission") { microphone.open() },
+        tuningName = (ScreenshotMode.tuning(extra) ?: prefs.getString(KEY_TUNING, null))
+            ?.takeIf { it in tuningNames } ?: tuningNames.first(),
+        openInput = @Suppress("MissingPermission") { script?.let(::ScriptedInput) ?: microphone.open() },
     )
     val state: StateFlow<TunerUiState> = engine.state
 
@@ -51,7 +61,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectTuning(name: String) {
         engine.setTuning(name)
-        prefs.edit { putString(KEY_TUNING, name) }
+        if (script == null) prefs.edit { putString(KEY_TUNING, name) }
     }
 
     /** The audio job is cancelled with the scope; the engine frees the Swift tuner once it ends. */

@@ -170,6 +170,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true    // BuildConfig.DEBUG gates ScreenshotMode
     }
 }
 

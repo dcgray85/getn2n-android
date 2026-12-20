@@ -1,4 +1,8 @@
 <resources>
-    <!-- Compose draws everything; this only sets the window before it does. -->
-    <style name="Theme.GetN2n" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Compose draws everything; this only sets the window before it does.
+         The background is the sunburst's amber, so launch (and Android 12+'s
+         splash screen) doesn't flash white before the sunburst draws. -->
+    <style name="Theme.GetN2n" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/sunburst_amber</item>
+    </style>
 </resources>
