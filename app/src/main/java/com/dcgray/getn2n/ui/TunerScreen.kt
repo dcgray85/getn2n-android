@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -48,6 +49,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -107,7 +109,15 @@ fun TunerScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TuningPicker(state.tuningName, tuningNames, onSelectTuning)
+            // The picker stays centered: a space as wide as the help button
+            // balances the real one.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.size(HelpButtonSize))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    TuningPicker(state.tuningName, tuningNames, onSelectTuning)
+                }
+                HelpButton()
+            }
             Spacer(Modifier.weight(1f))
             AllInTuneBanner(state.allInTune)
             NoteReadout(state)
@@ -156,6 +166,34 @@ private fun TuningPicker(selected: String, names: List<String>, onSelect: (Strin
                     },
                 )
             }
+        }
+    }
+}
+
+private const val SupportUrl = "https://dcgrayllc.com/support/"
+
+/** The help button's size: the tuning picker's height. */
+private val HelpButtonSize = 48.dp
+
+/** Opens the support page in the browser. A glass circle the same height as the tuning picker. */
+@Composable
+private fun HelpButton() {
+    val uriHandler = LocalUriHandler.current
+    Surface(
+        onClick = {
+            // No browser at all is rare; then the tap does nothing.
+            try { uriHandler.openUri(SupportUrl) } catch (_: IllegalArgumentException) {}
+        },
+        shape = CircleShape,
+        color = Glass,
+        border = BorderStroke(1.dp, GlassEdge),
+        modifier = Modifier.size(HelpButtonSize).semantics {
+            contentDescription = "Help"
+            role = Role.Button
+        },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text("?", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Primary)
         }
     }
 }
