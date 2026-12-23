@@ -27,12 +27,12 @@ class TunerEngineTest {
 
     @Test fun showsTheNoteAndChecksTheString() {
         val input = SyntheticInput(listOf(pluck(detune(a2, -20.0)), pluck(a2)))
-        TunerEngine("Standard") { input }.use { engine ->
+        TunerEngine("Standard", twelveString = false) { input }.use { engine ->
             runBlocking {
                 val job = launch { engine.run() }
                 val flat = engine.awaitState { it.status == Status.Hearing && it.cents < -15 }
                 assertEquals("A", flat.noteName)
-                assertEquals(1, flat.heardString)
+                assertEquals(setOf(1), flat.heardStrings)
                 val tuned = engine.awaitState { 1 in it.tunedStrings }
                 assertTrue(tuned.isInTune)
                 job.cancel()
@@ -43,7 +43,7 @@ class TunerEngineTest {
     }
 
     @Test fun keepsChecksAcrossRunsUntilStartOverOrATuningChange() {
-        TunerEngine("Standard") { SyntheticInput(listOf(pluck(d3))) }.use { engine ->
+        TunerEngine("Standard", twelveString = false) { SyntheticInput(listOf(pluck(d3))) }.use { engine ->
             runBlocking {
                 var job = launch { engine.run() }
                 engine.awaitState { 2 in it.tunedStrings }
@@ -57,7 +57,7 @@ class TunerEngineTest {
                 engine.awaitState { it.tunedStrings.isEmpty() }
                 engine.awaitState { 2 in it.tunedStrings }   // the string plays again
 
-                engine.setTuning("DADGAD")
+                engine.setTuning("DADGAD", twelveString = false)
                 val dadgad = engine.awaitState { it.tuningName == "DADGAD" && it.stringNames.size == 6 }
                 assertEquals(listOf("D", "A", "D", "G", "A", "D"), dadgad.stringNames)
                 job.cancel(); job.join()
@@ -65,8 +65,24 @@ class TunerEngineTest {
         }
     }
 
+    @Test fun switchesToTwelveStringsAndHearsAUnisonPairAsBoth() {
+        val b3 = 246.9417
+        TunerEngine("Standard", twelveString = false) { SyntheticInput(listOf(pluck(b3))) }.use { engine ->
+            runBlocking {
+                engine.setTuning("Standard", twelveString = true)   // before any audio
+                val job = launch { engine.run() }
+                val pair = engine.awaitState { it.stringNames.size == 12 && 8 in it.tunedStrings }
+                assertTrue(pair.twelveString)
+                assertEquals(2, pair.stringsPerCourse)
+                assertEquals(setOf(8, 9), pair.heardStrings)
+                assertEquals("one pluck checks one string of the pair", setOf(8), pair.tunedStrings)
+                job.cancel(); job.join()
+            }
+        }
+    }
+
     @Test fun showsWhyTheMicrophoneCouldNotStart() {
-        TunerEngine("Standard") { throw AudioInputException("No microphone input is available.") }.use { engine ->
+        TunerEngine("Standard", twelveString = false) { throw AudioInputException("No microphone input is available.") }.use { engine ->
             runBlocking { engine.run() }
             assertEquals(Status.Failed, engine.state.value.status)
             assertEquals("No microphone input is available.", engine.state.value.failure)

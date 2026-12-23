@@ -36,6 +36,7 @@ class TunerViewModel(application: Application, launch: SavedStateHandle) : Andro
     private val engine = TunerEngine(
         tuningName = (ScreenshotMode.tuning(extra) ?: prefs.getString(KEY_TUNING, null))
             ?.takeIf { it in tuningNames } ?: tuningNames.first(),
+        twelveString = ScreenshotMode.twelveString(extra) ?: prefs.getBoolean(KEY_TWELVE_STRING, false),
         openInput = @Suppress("MissingPermission") { script?.let(::ScriptedInput) ?: microphone.open() },
     )
     val state: StateFlow<TunerUiState> = engine.state
@@ -60,8 +61,14 @@ class TunerViewModel(application: Application, launch: SavedStateHandle) : Andro
     }
 
     fun selectTuning(name: String) {
-        engine.setTuning(name)
+        engine.setTuning(name, state.value.twelveString)
         if (script == null) prefs.edit { putString(KEY_TUNING, name) }
+    }
+
+    /** Switches between six and 12 strings, keeping the tuning. */
+    fun setTwelveString(on: Boolean) {
+        engine.setTuning(state.value.tuningName, on)
+        if (script == null) prefs.edit { putBoolean(KEY_TWELVE_STRING, on) }
     }
 
     /** The audio job is cancelled with the scope; the engine frees the Swift tuner once it ends. */
@@ -72,5 +79,6 @@ class TunerViewModel(application: Application, launch: SavedStateHandle) : Andro
 
     private companion object {
         const val KEY_TUNING = "tuningName"
+        const val KEY_TWELVE_STRING = "twelveString"
     }
 }

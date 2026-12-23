@@ -33,4 +33,11 @@ class ScreenshotScriptTest {
         assertEquals("+12 cents", centsText(11.6))
         assertEquals("-18 cents", centsText(-18.2))
     }
+
+    @Test fun twelveStringOnlyWithAScript() {
+        val withScript = mapOf("screenshot" to "59:0", "twelveString" to "true")
+        assertEquals(true, ScreenshotMode.twelveString(withScript::get))
+        assertNull(ScreenshotMode.twelveString(mapOf("screenshot" to "59:0", "twelveString" to "yes")::get))
+        assertNull(ScreenshotMode.twelveString(mapOf("twelveString" to "true")::get))
+    }
 }

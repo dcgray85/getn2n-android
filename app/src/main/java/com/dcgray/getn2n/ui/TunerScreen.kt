@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -87,7 +88,7 @@ fun TunerRoute(viewModel: TunerViewModel = viewModel()) {
         }
     }
 
-    TunerScreen(state, viewModel.tuningNames, viewModel::selectTuning)
+    TunerScreen(state, viewModel.tuningNames, viewModel::selectTuning, viewModel::setTwelveString)
 }
 
 /** The iOS app's TunerView, for Compose. Draw it over a [SunburstBackground]. */
@@ -96,6 +97,7 @@ fun TunerScreen(
     state: TunerUiState,
     tuningNames: List<String>,
     onSelectTuning: (String) -> Unit,
+    onTwelveString: (Boolean) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(state.celebrations) {
@@ -114,7 +116,7 @@ fun TunerScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.size(HelpButtonSize))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    TuningPicker(state.tuningName, tuningNames, onSelectTuning)
+                    TuningPicker(state.tuningName, state.twelveString, tuningNames, onSelectTuning, onTwelveString)
                 }
                 HelpButton()
             }
@@ -127,9 +129,18 @@ fun TunerScreen(
     }
 }
 
-/** A pill showing the current tuning; tap it for the menu of tunings. */
+/**
+ * A pill showing the current tuning; tap it for the menu of tunings, with a
+ * switch for 12-string guitars below them.
+ */
 @Composable
-private fun TuningPicker(selected: String, names: List<String>, onSelect: (String) -> Unit) {
+private fun TuningPicker(
+    selected: String,
+    twelveString: Boolean,
+    names: List<String>,
+    onSelect: (String) -> Unit,
+    onTwelveString: (Boolean) -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         Surface(
@@ -138,7 +149,7 @@ private fun TuningPicker(selected: String, names: List<String>, onSelect: (Strin
             color = Glass,
             border = BorderStroke(1.dp, GlassEdge),
             modifier = Modifier.semantics {
-                contentDescription = "Tuning: $selected"
+                contentDescription = "Tuning: $selected" + if (twelveString) ", 12-string" else ""
                 role = Role.DropdownList
             },
         ) {
@@ -148,6 +159,14 @@ private fun TuningPicker(selected: String, names: List<String>, onSelect: (Strin
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(selected, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Primary)
+                if (twelveString) {
+                    Text(
+                        "12", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Primary,
+                        modifier = Modifier
+                            .border(1.5.dp, Primary, CircleShape)
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
                 UpDownChevrons()
             }
         }
@@ -166,6 +185,16 @@ private fun TuningPicker(selected: String, names: List<String>, onSelect: (Strin
                     },
                 )
             }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("12-String", fontSize = 17.sp) },
+                leadingIcon = { Box(Modifier.width(18.dp)) { if (twelveString) CheckMark() } },
+                onClick = {
+                    onTwelveString(!twelveString)
+                    expanded = false
+                },
+                modifier = Modifier.semantics { contentDescription = "12-String, " + if (twelveString) "on" else "off" },
+            )
         }
     }
 }
@@ -305,6 +334,10 @@ private fun Status(state: TunerUiState) {
  * The tuning's strings, low to high: the one being heard picked out, and a
  * check on each one that has been held in tune. When they're all done, the
  * chips pop up one after another, low to high.
+ *
+ * A 12-string's pairs are stacked, the thinner string on top. Strings tuned
+ * to the same note can't be told apart, so all of them are picked out when
+ * that note is heard.
  */
 @Composable
 private fun StringRow(state: TunerUiState) {
@@ -319,21 +352,29 @@ private fun StringRow(state: TunerUiState) {
         raised.clear()
     }
 
+    // Corners that follow the chips' curve: a capsule's round ends would
+    // crowd the corner chips of a 12-string's two rows.
+    val shape = RoundedCornerShape(26.dp)
+    val courses = state.stringNames.indices.chunked(state.stringsPerCourse.coerceAtLeast(1))
     Row(
         Modifier
-            .background(Glass, CircleShape)
-            .border(1.dp, GlassEdge, CircleShape)
+            .background(Glass, shape)
+            .border(1.dp, GlassEdge, shape)
             .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        state.stringNames.forEachIndexed { index, name ->
-            StringChip(
-                name = name,
-                heard = state.hasNote && index == state.heardString,
-                inTune = state.isInTune,
-                tuned = index in state.tunedStrings,
-                raised = index in raised,
-            )
+        for (course in courses) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (index in course.reversed()) {
+                    StringChip(
+                        name = state.stringNames[index],
+                        heard = state.hasNote && index in state.heardStrings,
+                        inTune = state.isInTune,
+                        tuned = index in state.tunedStrings,
+                        raised = index in raised,
+                    )
+                }
+            }
         }
     }
 }
@@ -395,10 +436,30 @@ private fun TunerScreenPreview() {
             TunerUiState(
                 tuningName = "Standard", stringNames = listOf("E", "A", "D", "G", "B", "E"),
                 status = Status.Hearing, noteName = "D", octave = 3, cents = -18.0,
-                heardString = 2, tunedStrings = setOf(0, 1),
+                heardStrings = setOf(2), tunedStrings = setOf(0, 1),
             ),
             tuningNames = listOf("Standard", "Drop D"),
             onSelectTuning = {},
+            onTwelveString = {},
+        )
+    }
+}
+
+@Preview(widthDp = 400, heightDp = 860)
+@Composable
+private fun TwelveStringPreview() {
+    GetN2nTheme {
+        SunburstBackground()
+        TunerScreen(
+            TunerUiState(
+                tuningName = "Standard", twelveString = true,
+                stringNames = listOf("E", "E", "A", "A", "D", "D", "G", "G", "B", "B", "E", "E"),
+                status = Status.Hearing, noteName = "B", octave = 3, cents = 1.0, isInTune = true,
+                heardStrings = setOf(8, 9), tunedStrings = setOf(0, 1, 8),
+            ),
+            tuningNames = listOf("Standard", "Drop D"),
+            onSelectTuning = {},
+            onTwelveString = {},
         )
     }
 }

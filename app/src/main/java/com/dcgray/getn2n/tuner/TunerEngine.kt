@@ -27,11 +27,12 @@ import java.util.concurrent.Executors
  */
 class TunerEngine(
     tuningName: String,
+    twelveString: Boolean,
     private val openInput: () -> AudioInput,
 ) : AutoCloseable {
 
     private sealed interface Command {
-        data class SetTuning(val name: String) : Command
+        data class SetTuning(val name: String, val twelveString: Boolean) : Command
         data object StartOver : Command
     }
 
@@ -44,17 +45,28 @@ class TunerEngine(
     private var tuner: AndroidTuner? = null
     private var tunerSampleRate = 0
     private var tuning = tuningName
+    private var tuningIsTwelveString = twelveString
 
-    private val _state = MutableStateFlow(
-        TunerUiState(tuningName = tuningName, stringNames = AndroidTuner.stringNames(tuningName).toList())
-    )
+    private val _state = MutableStateFlow(stateBeforeAudio(tuningName, twelveString))
     val state: StateFlow<TunerUiState> = _state.asStateFlow()
 
-    /** Switches tuning, which clears the checks. Takes effect with the next chunk. */
-    fun setTuning(name: String) {
-        _state.update { it.copy(tuningName = name, stringNames = AndroidTuner.stringNames(name).toList()) }
-        commands.trySend(Command.SetTuning(name))
+    /**
+     * Switches tuning, or between six and 12 strings, which clears the
+     * checks. Takes effect with the next chunk.
+     */
+    fun setTuning(name: String, twelveString: Boolean) {
+        _state.update {
+            stateBeforeAudio(name, twelveString).copy(status = it.status, failure = it.failure)
+        }
+        commands.trySend(Command.SetTuning(name, twelveString))
     }
+
+    /** The tuning's strings, shown until the audio thread publishes. */
+    private fun stateBeforeAudio(name: String, twelveString: Boolean) = TunerUiState(
+        tuningName = name,
+        twelveString = twelveString,
+        stringNames = AndroidTuner.stringNames(name, twelveString).toList(),
+    )
 
     /** Clears the note and the checks, keeping the tuning. */
     fun startOver() {
@@ -105,7 +117,7 @@ class TunerEngine(
         tuner?.takeIf { tunerSampleRate == sampleRate }?.let { return it }
         arena?.close()
         val newArena = SwiftArena.ofConfined()
-        return AndroidTuner.init(sampleRate, tuning, newArena).also {
+        return AndroidTuner.init(sampleRate, tuning, tuningIsTwelveString, newArena).also {
             arena = newArena
             tuner = it
             tunerSampleRate = sampleRate
@@ -117,7 +129,8 @@ class TunerEngine(
             when (val command = commands.tryReceive().getOrNull() ?: return) {
                 is Command.SetTuning -> {
                     tuning = command.name
-                    tuner.setTuning(command.name)
+                    tuningIsTwelveString = command.twelveString
+                    tuner.setTuning(command.name, command.twelveString)
                 }
                 Command.StartOver -> tuner.startOver()
             }
@@ -128,14 +141,16 @@ class TunerEngine(
         val strings = tuner.stringNames.toList()
         _state.value = TunerUiState(
             tuningName = tuner.tuningName,
+            twelveString = tuner.stringsPerCourse == 2,
             stringNames = strings,
+            stringsPerCourse = tuner.stringsPerCourse,
             status = TunerUiState.status(tuner.stateKind),
             noteName = tuner.noteName,
             octave = tuner.octave,
             cents = tuner.cents,
             isInTune = tuner.isInTune,
-            heardString = tuner.heardString,
-            tunedStrings = TunerUiState.tunedStrings(tuner.tunedMask, strings.size),
+            heardStrings = TunerUiState.strings(tuner.heardMask, strings.size),
+            tunedStrings = TunerUiState.strings(tuner.tunedMask, strings.size),
             allInTune = tuner.isAllInTune,
             celebrations = tuner.celebrations,
         )

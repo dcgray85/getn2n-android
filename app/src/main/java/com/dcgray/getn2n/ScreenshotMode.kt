@@ -10,6 +10,7 @@ import com.dcgray.getn2n.audio.ScriptedInput
  *     adb shell am start -n com.dcgray.getn2n/.MainActivity \
  *         --es screenshot "40:0,45:0,50:-18"     # E and A tuned, D 18 cents flat
  *         --es tuningName "Drop D"               # start in that tuning (not saved)
+ *         --es twelveString true                 # on a 12-string (not saved)
  *
  * Each step is `<MIDI note>:<cents>`, or `-` for silence, played for 1.5 s;
  * the last one holds. "45:-3,-" shows the A faded: heard, then gone quiet.
@@ -21,6 +22,7 @@ import com.dcgray.getn2n.audio.ScriptedInput
 object ScreenshotMode {
     const val SCRIPT = "screenshot"
     const val TUNING = "tuningName"
+    const val TWELVE_STRING = "twelveString"
 
     /** The script in the launch extras, which [extra] looks up by name. */
     fun script(extra: (String) -> String?): List<ScriptedInput.Step>? =
@@ -29,4 +31,8 @@ object ScreenshotMode {
     /** The tuning to start in, only with a script. */
     fun tuning(extra: (String) -> String?): String? =
         if (script(extra) != null) extra(TUNING) else null
+
+    /** Whether to start on a 12-string ("true"), only with a script. */
+    fun twelveString(extra: (String) -> String?): Boolean? =
+        if (script(extra) != null) extra(TWELVE_STRING)?.toBooleanStrictOrNull() else null
 }

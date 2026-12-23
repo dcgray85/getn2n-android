@@ -3,8 +3,15 @@ package com.dcgray.getn2n.tuner
 /** Everything the tuner screen shows: a snapshot of the Swift tuner after each chunk. */
 data class TunerUiState(
     val tuningName: String,
-    /** The tuning's strings, low to high, with its sharps or flats. */
+    /** On a 12-string guitar. */
+    val twelveString: Boolean = false,
+    /**
+     * The tuning's strings, low to high, with its sharps or flats. On a
+     * 12-string, each pair together, its thicker string first.
+     */
     val stringNames: List<String> = emptyList(),
+    /** Strings in each pair (course): 1 on a six-string, 2 on a 12-string. */
+    val stringsPerCourse: Int = if (twelveString) 2 else 1,
     val status: Status = Status.Starting,
     /** The note heard ("" when none), e.g. "Eb", and its octave. */
     val noteName: String = "",
@@ -12,8 +19,12 @@ data class TunerUiState(
     /** Smoothed cents off the note: + sharp, - flat. */
     val cents: Double = 0.0,
     val isInTune: Boolean = false,
-    /** Index into [stringNames] of the string being heard, or -1. */
-    val heardString: Int = -1,
+    /**
+     * Indices into [stringNames] of the string being heard. Strings tuned to
+     * the same note (a 12-string's unison pairs) can't be told apart, so
+     * all of them.
+     */
+    val heardStrings: Set<Int> = emptySet(),
     /** Indices into [stringNames] that have been held in tune. */
     val tunedStrings: Set<Int> = emptySet(),
     val allInTune: Boolean = false,
@@ -46,8 +57,8 @@ data class TunerUiState(
             else -> Status.Listening
         }
 
-        /** AndroidTuner.tunedMask: bit n set when string n is in tune. */
-        fun tunedStrings(mask: Int, stringCount: Int): Set<Int> =
+        /** AndroidTuner.tunedMask and heardMask: bit n is string n. */
+        fun strings(mask: Int, stringCount: Int): Set<Int> =
             (0 until stringCount).filterTo(mutableSetOf()) { mask and (1 shl it) != 0 }
     }
 }

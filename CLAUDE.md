@@ -54,11 +54,11 @@ Gradle 9.8, AGP 9.5 (built-in Kotlin 2.4), Compose BOM 2026.05. The Android sett
   - `setTuning` and `startOver` queue commands through a `Channel`.
   - The tuner lives as long as the engine, so a pause keeps the checks. `close()` frees it on its thread.
 - **`tuner/TunerUiState`:** a snapshot of the tuner's getters, with the mapping helpers (`stateKind`, `tunedMask`).
-- **`tuner/TunerViewModel`** (`AndroidViewModel`): holds the engine, starts and stops its audio job, and saves the tuning in SharedPreferences (`tuningName`; names are ids, as on iOS).
+- **`tuner/TunerViewModel`** (`AndroidViewModel`): holds the engine, starts and stops its audio job, and saves the tuning in SharedPreferences (`tuningName`; names are ids, as on iOS) and whether it's a 12-string (`twelveString`).
 - **`ui/`**
   - **`MicrophonePermissionGate`:** asks for `RECORD_AUDIO`, and offers Settings once Android stops prompting.
   - **`TunerRoute`:** runs the microphone only while the app is visible, using `LifecycleStartEffect`, as on iOS. Back from the background, the checks clear; a configuration change keeps them.
-  - **`TunerScreen`:** the iOS app's `TunerView` in Compose, laid out and coloured to match: the tuning picker (a "glass" pill with a menu), the "All strings in tune" banner, the note readout with the dial, and the string row. The note's space is kept when there's no note, so the dial never moves. Celebrations pop the chips up low to high, glow, and buzz.
+  - **`TunerScreen`:** the iOS app's `TunerView` in Compose, laid out and coloured to match: the tuning picker (a "glass" pill with a menu, whose last item turns 12-string on and off), the "All strings in tune" banner, the note readout with the dial, and the string row (a 12-string's pairs stacked, thinner string on top; `heardStrings` lights every string with the heard note, since unison strings can't be told apart). The note's space is kept when there's no note, so the dial never moves. Celebrations pop the chips up low to high, glow, and buzz.
   - **`Dial`:** the iOS `NeedleView` on a Canvas: ±50 cents over ±60°, ticks every 5, the ±2-cent green band, labels, and a needle that rests faint when nothing is heard.
   - **`Sunburst`:** the background and celebration glow. The cherry-burst gradient and the wood grain use the iOS app's colours, stops and seeded random draws, so both apps show the same grain. It's painted once per size into a bitmap, so animations don't redraw it. `MainActivity` puts it behind every screen.
   - **`Marks`:** a check badge, a check and up/down chevrons, drawn so the app needs no icon library.
