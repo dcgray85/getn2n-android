@@ -66,3 +66,27 @@ fun UpDownChevrons(modifier: Modifier = Modifier, color: Color = Primary) {
         chevron(Offset(stroke, h * 0.64f), Offset(w / 2, h - stroke), Offset(w - stroke, h * 0.64f))
     }
 }
+
+/** A note beside the lines of a list, like iOS's music.note.list: "songs". */
+@Composable
+fun NoteList(modifier: Modifier = Modifier, size: Dp = 22.dp, color: Color = Primary) {
+    Canvas(modifier.size(size)) {
+        val s = this.size.minDimension
+        val line = s * 0.09f
+        for (y in listOf(0.24f, 0.44f, 0.64f)) {
+            drawLine(color, Offset(s * 0.06f, s * y), Offset(s * 0.42f, s * y), line, StrokeCap.Round)
+        }
+        drawCircle(color, radius = s * 0.14f, center = Offset(s * 0.60f, s * 0.80f))
+        drawPath(
+            Path().apply {
+                moveTo(s * 0.70f, s * 0.80f)
+                lineTo(s * 0.70f, s * 0.20f)
+                lineTo(s * 0.92f, s * 0.13f)
+                lineTo(s * 0.92f, s * 0.30f)
+                lineTo(s * 0.70f, s * 0.37f)
+            },
+            color,
+            style = Stroke(line, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}

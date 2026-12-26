@@ -12,7 +12,9 @@ import com.dcgray.getn2n.audio.Microphone
 import com.dcgray.getn2n.audio.ScriptedInput
 import com.dcgray.tunerkit.AndroidTuner
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -29,6 +31,17 @@ class TunerViewModel(application: Application, launch: SavedStateHandle) : Andro
 
     /** The tunings the picker offers, in order. */
     val tuningNames: List<String> = AndroidTuner.tuningNames().toList()
+
+    /** The songs in the song list, grouped by tuning. */
+    val songs: List<Song> = Song.all()
+
+    private val _song = MutableStateFlow<Song?>(null)
+
+    /**
+     * The song picked from the list, until the tuning changes to another.
+     * Not saved: the next launch keeps its tuning, but not the song.
+     */
+    val song: StateFlow<Song?> = _song.asStateFlow()
 
     private val extra = { name: String -> launch.get<Any>(name) as? String }
     private val script = ScreenshotMode.script(extra)
@@ -63,6 +76,15 @@ class TunerViewModel(application: Application, launch: SavedStateHandle) : Andro
     fun selectTuning(name: String) {
         engine.setTuning(name, state.value.twelveString)
         if (script == null) prefs.edit { putString(KEY_TUNING, name) }
+        // Another tuning, picked from the menu: no longer tuning for the song.
+        if (_song.value?.tuningName != name) _song.value = null
+    }
+
+    /** Switches to [song]'s tuning. Six or 12 strings stays as it is: that's the player's guitar. */
+    fun selectSong(song: Song) {
+        _song.value = song
+        // Already in its tuning: keep the checks.
+        if (song.tuningName != state.value.tuningName) selectTuning(song.tuningName)
     }
 
     /** Switches between six and 12 strings, keeping the tuning. */

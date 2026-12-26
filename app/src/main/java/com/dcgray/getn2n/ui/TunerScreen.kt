@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
@@ -59,11 +61,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.dcgray.getn2n.tuner.Song
 import com.dcgray.getn2n.tuner.TunerUiState
 import com.dcgray.getn2n.tuner.TunerUiState.Status
 import com.dcgray.getn2n.tuner.TunerViewModel
@@ -75,6 +80,7 @@ import kotlin.math.roundToInt
 @Composable
 fun TunerRoute(viewModel: TunerViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val song by viewModel.song.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
     var stoppedInBackground by remember { mutableStateOf(false) }
 
@@ -88,7 +94,10 @@ fun TunerRoute(viewModel: TunerViewModel = viewModel()) {
         }
     }
 
-    TunerScreen(state, viewModel.tuningNames, viewModel::selectTuning, viewModel::setTwelveString)
+    TunerScreen(
+        state, viewModel.tuningNames, viewModel::selectTuning, viewModel::setTwelveString,
+        viewModel.songs, song, viewModel::selectSong,
+    )
 }
 
 /** The iOS app's TunerView, for Compose. Draw it over a [SunburstBackground]. */
@@ -98,7 +107,11 @@ fun TunerScreen(
     tuningNames: List<String>,
     onSelectTuning: (String) -> Unit,
     onTwelveString: (Boolean) -> Unit,
+    songs: List<Song> = emptyList(),
+    song: Song? = null,
+    onSelectSong: (Song) -> Unit = {},
 ) {
+    var showingSongs by rememberSaveable { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(state.celebrations) {
         if (state.celebrations > 0) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -111,22 +124,42 @@ fun TunerScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // The picker stays centered: a space as wide as the help button
-            // balances the real one.
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.size(HelpButtonSize))
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    TuningPicker(state.tuningName, state.twelveString, tuningNames, onSelectTuning, onTwelveString)
+            Box {
+                // The buttons are the same size, so the picker stays centered.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    SongsButton(onClick = { showingSongs = true })
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        TuningPicker(state.tuningName, state.twelveString, tuningNames, onSelectTuning, onTwelveString)
+                    }
+                    HelpButton()
                 }
-                HelpButton()
+                if (song != null) SongLabel(song, Modifier.align(Alignment.BottomCenter).hangBelow(4.dp))
             }
             Spacer(Modifier.weight(1f))
-            AllInTuneBanner(state.allInTune)
+            // Lower when there's a song, to stay clear of its label. An
+            // offset, so the dial doesn't move.
+            AllInTuneBanner(state.allInTune, Modifier.offset(y = if (song != null) 14.dp else 0.dp))
             NoteReadout(state)
             Spacer(Modifier.weight(1f))
             StringRow(state)
         }
     }
+
+    if (showingSongs) {
+        SongListSheet(
+            songs, tuningNames, currentTuning = state.tuningName, selected = song,
+            onSelect = onSelectSong, onDismiss = { showingSongs = false },
+        )
+    }
+}
+
+/**
+ * Draws just below where it's placed, [gap] down, without taking up any
+ * height: the song label's space would shrink or move the dial.
+ */
+private fun Modifier.hangBelow(gap: Dp) = layout { measurable, constraints ->
+    val content = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    layout(content.width, 0) { content.place(0, gap.roundToPx()) }
 }
 
 /**
@@ -229,13 +262,13 @@ private fun HelpButton() {
 
 /** "All strings in tune", above the note. Always laid out, so showing it doesn't move the note. */
 @Composable
-private fun AllInTuneBanner(shown: Boolean) {
+private fun AllInTuneBanner(shown: Boolean, modifier: Modifier = Modifier) {
     val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(300), label = "banner")
     val scale by animateFloatAsState(
         if (shown) 1f else 0.8f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "banner scale",
     )
     Row(
-        Modifier.alpha(alpha).scale(scale).then(if (shown) Modifier else Modifier.clearAndSetSemantics {}),
+        modifier.alpha(alpha).scale(scale).then(if (shown) Modifier else Modifier.clearAndSetSemantics {}),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
