@@ -329,13 +329,17 @@ private fun NoteReadout(state: TunerUiState, hasSong: Boolean, modifier: Modifie
         val (banner, name, cents, status) = measurables.take(4).map { it.single().measure(natural) }
         val prompt = measurables[5].single().measure(natural)
 
+        // How far the banner drops when there's a song, to clear its label.
+        val songDrop = 14.dp.roundToPx()
+        // The song label hangs this far into the readout, and further with larger text.
+        val songRoom = 28.dp + SongLabelTextHeight * (fontScale.coerceIn(1f, SongLabelMaxFontScale) - 1f)
         val dialHeight = minOf(constraints.maxWidth, DialMaxWidth.roundToPx()) / 2
         val fit = readoutFit(
             available = constraints.maxHeight,
             fixed = banner.height + cents.height + prompt.height,
             shrinkable = name.height + dialHeight,
             gap = 24.dp.roundToPx(), minGap = 8.dp.roundToPx(),
-            songRoom = 28.dp.roundToPx(),
+            songRoom = songRoom.roundToPx(), songDrop = songDrop,
         )
         val dial = measurables[4].single()
             .measure(natural.copy(maxHeight = (dialHeight * fit.scale).roundToInt()))
@@ -347,7 +351,7 @@ private fun NoteReadout(state: TunerUiState, hasSong: Boolean, modifier: Modifie
             // Lower when there's a song, to stay clear of its label, which
             // hangs into this space. Only the banner, so the dial doesn't
             // move. A short screen always keeps room for the label instead.
-            val lower = if (hasSong && !fit.cramped) 14.dp.roundToPx() else 0
+            val lower = if (hasSong && !fit.cramped) songDrop else 0
             var y = fit.top
             banner.place(centre(banner.width), y + lower)
             y += banner.height + gap
@@ -375,15 +379,16 @@ internal data class ReadoutFit(val top: Int, val gap: Int, val scale: Float, val
 
 /**
  * Fits the readout into [available] pixels. At full size it's centred. If
- * that's too tall, it's cramped: [songRoom] is kept clear at the top, the four
+ * that's too tall, or the banner, dropped by [songDrop], would come within
+ * [songRoom] of the top and touch the song label, it's cramped: [songRoom] is kept clear at the top, the four
  * gaps close up as far as [minGap], and then the [shrinkable] parts scale down
  * to what the [fixed] ones leave.
  */
 internal fun readoutFit(
-    available: Int, fixed: Int, shrinkable: Int, gap: Int, minGap: Int, songRoom: Int,
+    available: Int, fixed: Int, shrinkable: Int, gap: Int, minGap: Int, songRoom: Int, songDrop: Int,
 ): ReadoutFit {
     val spare = available - fixed - shrinkable - 4 * gap
-    if (spare >= 0) return ReadoutFit(top = spare / 2, gap, scale = 1f, cramped = false)
+    if (spare >= 0 && spare / 2 + songDrop >= songRoom) return ReadoutFit(top = spare / 2, gap, scale = 1f, cramped = false)
 
     val room = available - songRoom - fixed
     val crampedGap = ((room - shrinkable) / 4).coerceIn(minGap, gap)
