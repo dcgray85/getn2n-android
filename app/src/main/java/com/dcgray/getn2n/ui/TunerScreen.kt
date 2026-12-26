@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -50,6 +49,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
@@ -135,12 +135,9 @@ fun TunerScreen(
                 }
                 if (song != null) SongLabel(song, Modifier.align(Alignment.BottomCenter).hangBelow(4.dp))
             }
-            Spacer(Modifier.weight(1f))
-            // Lower when there's a song, to stay clear of its label. An
-            // offset, so the dial doesn't move.
-            AllInTuneBanner(state.allInTune, Modifier.offset(y = if (song != null) 14.dp else 0.dp))
-            NoteReadout(state)
-            Spacer(Modifier.weight(1f))
+            // Weighted, so the string row is measured first and always gets its
+            // full height: on a short screen the readout gives up the space.
+            NoteReadout(state, hasSong = song != null, Modifier.weight(1f).fillMaxWidth())
             StringRow(state)
         }
     }
@@ -278,65 +275,129 @@ private fun AllInTuneBanner(shown: Boolean, modifier: Modifier = Modifier) {
 }
 
 /**
- * The big note name, cents, and the dial. The dial is always shown: with no
- * note it rests at 0 and a status takes the note's place. The note's space is
- * kept either way, so the dial never moves. A faded note (its string has gone
+ * The "All strings in tune" banner, the big note name, cents, and the dial,
+ * centred in the height it's given. The dial is always shown: with no note it
+ * rests at 0 and a status takes the note's place. The note's space is kept
+ * either way, so the dial never moves. A faded note (its string has gone
  * quiet) is dimmed, with a prompt to play again, so it doesn't look stuck.
+ *
+ * On a short screen the gaps close up first, then the note name and the dial
+ * shrink together. The smaller text keeps its size, so it stays readable.
  */
 @Composable
-private fun NoteReadout(state: TunerUiState) {
+private fun NoteReadout(state: TunerUiState, hasSong: Boolean, modifier: Modifier = Modifier) {
     val faded = state.status == Status.Faded
     val dim by animateFloatAsState(if (faded) 0.3f else 1f, tween(300), label = "faded")
     val hasNote = state.hasNote
+    val color by animateColorAsState(if (state.isInTune) InTune else Primary, tween(200), label = "note colour")
+    // Laid out even with no note (as a stand-in A2), to keep its space.
+    val noteModifier = Modifier.alpha(if (hasNote) dim else 0f)
+        .then(if (hasNote) Modifier else Modifier.clearAndSetSemantics {})
 
-    Column(
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.alpha(dim), contentAlignment = Alignment.Center) {
-            // Laid out even with no note (as a stand-in A2), to keep its space.
-            NoteHeader(
-                name = if (hasNote) state.noteName else "A",
-                octave = if (hasNote) state.octave else 2,
-                cents = state.cents,
-                inTune = state.isInTune,
-                modifier = Modifier.alpha(if (hasNote) 1f else 0f)
-                    .then(if (hasNote) Modifier else Modifier.clearAndSetSemantics {}),
-            )
-            if (!hasNote) Status(state)
+    Layout(
+        contents = listOf(
+            { AllInTuneBanner(state.allInTune) },
+            {
+                NoteName(
+                    name = if (hasNote) state.noteName else "A",
+                    octave = if (hasNote) state.octave else 2,
+                    color, noteModifier,
+                )
+            },
+            { Text(centsText(state.cents), fontSize = 20.sp, color = Secondary, modifier = noteModifier) },
+            { Box(Modifier.alpha(dim)) { if (!hasNote) Status(state) } },
+            {
+                Dial(
+                    cents = if (hasNote) state.cents else 0.0,
+                    inTune = hasNote && state.isInTune,
+                    resting = !hasNote,
+                    modifier = Modifier.alpha(dim),
+                )
+            },
+            {
+                Text(
+                    "Play the string again",
+                    fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Secondary,
+                    modifier = Modifier.alpha(1f - (dim - 0.3f) / 0.7f)
+                        .then(if (faded) Modifier else Modifier.clearAndSetSemantics {}),
+                )
+            },
+        ),
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val natural = Constraints(maxWidth = constraints.maxWidth)
+        val (banner, name, cents, status) = measurables.take(4).map { it.single().measure(natural) }
+        val prompt = measurables[5].single().measure(natural)
+
+        val dialHeight = minOf(constraints.maxWidth, DialMaxWidth.roundToPx()) / 2
+        val fit = readoutFit(
+            available = constraints.maxHeight,
+            fixed = banner.height + cents.height + prompt.height,
+            shrinkable = name.height + dialHeight,
+            gap = 24.dp.roundToPx(), minGap = 8.dp.roundToPx(),
+            songRoom = 28.dp.roundToPx(),
+        )
+        val dial = measurables[4].single()
+            .measure(natural.copy(maxHeight = (dialHeight * fit.scale).roundToInt()))
+        val nameHeight = (name.height * fit.scale).roundToInt()
+        val gap = fit.gap
+
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            fun centre(width: Int) = Alignment.CenterHorizontally.align(width, constraints.maxWidth, layoutDirection)
+            // Lower when there's a song, to stay clear of its label, which
+            // hangs into this space. Only the banner, so the dial doesn't
+            // move. A short screen always keeps room for the label instead.
+            val lower = if (hasSong && !fit.cramped) 14.dp.roundToPx() else 0
+            var y = fit.top
+            banner.place(centre(banner.width), y + lower)
+            y += banner.height + gap
+            // Scaled about its centre, so its size changes but not its layout.
+            name.placeWithLayer(centre(name.width), y - (name.height - nameHeight) / 2) {
+                scaleX = fit.scale
+                scaleY = fit.scale
+            }
+            val headerHeight = nameHeight + gap + cents.height
+            cents.place(centre(cents.width), y + nameHeight + gap)
+            status.place(centre(status.width), y + (headerHeight - status.height) / 2)
+            y += headerHeight + gap
+            dial.place(centre(dial.width), y)
+            y += dial.height + gap
+            prompt.place(centre(prompt.width), y)
         }
-
-        Dial(
-            cents = if (hasNote) state.cents else 0.0,
-            inTune = hasNote && state.isInTune,
-            resting = !hasNote,
-            modifier = Modifier.alpha(dim),
-        )
-
-        Text(
-            "Play the string again",
-            fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Secondary,
-            modifier = Modifier.alpha(1f - (dim - 0.3f) / 0.7f)
-                .then(if (faded) Modifier else Modifier.clearAndSetSemantics {}),
-        )
     }
 }
 
+/**
+ * How the readout fits its height: where it starts, the gap between its
+ * parts, and the scale of the note name and the dial.
+ */
+internal data class ReadoutFit(val top: Int, val gap: Int, val scale: Float, val cramped: Boolean)
+
+/**
+ * Fits the readout into [available] pixels. At full size it's centred. If
+ * that's too tall, it's cramped: [songRoom] is kept clear at the top, the four
+ * gaps close up as far as [minGap], and then the [shrinkable] parts scale down
+ * to what the [fixed] ones leave.
+ */
+internal fun readoutFit(
+    available: Int, fixed: Int, shrinkable: Int, gap: Int, minGap: Int, songRoom: Int,
+): ReadoutFit {
+    val spare = available - fixed - shrinkable - 4 * gap
+    if (spare >= 0) return ReadoutFit(top = spare / 2, gap, scale = 1f, cramped = false)
+
+    val room = available - songRoom - fixed
+    val crampedGap = ((room - shrinkable) / 4).coerceIn(minGap, gap)
+    val scale = ((room - 4 * crampedGap) / shrinkable.toFloat()).coerceIn(0f, 1f)
+    return ReadoutFit(top = songRoom, crampedGap, scale, cramped = true)
+}
+
 @Composable
-private fun NoteHeader(name: String, octave: Int, cents: Double, inTune: Boolean, modifier: Modifier = Modifier) {
-    val color by animateColorAsState(if (inTune) InTune else Primary, tween(200), label = "note colour")
-    Column(
-        modifier,
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(name, fontSize = 120.sp, fontWeight = FontWeight.Bold, color = color,
-                 lineHeight = 120.sp, modifier = Modifier.alignByBaseline())
-            Text("$octave", fontSize = 28.sp, color = color.copy(alpha = 0.6f),
-                 modifier = Modifier.alignByBaseline())
-        }
-        Text(centsText(cents), fontSize = 20.sp, color = Secondary)
+private fun NoteName(name: String, octave: Int, color: Color, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(name, fontSize = 120.sp, fontWeight = FontWeight.Bold, color = color,
+             lineHeight = 120.sp, modifier = Modifier.alignByBaseline())
+        Text("$octave", fontSize = 28.sp, color = color.copy(alpha = 0.6f),
+             modifier = Modifier.alignByBaseline())
     }
 }
 

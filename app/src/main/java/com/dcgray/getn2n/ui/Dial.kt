@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,10 +25,14 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+/** The dial grows no wider than this. */
+internal val DialMaxWidth = 420.dp
+
 /**
  * A tuner's dial, as in the iOS app: an arc from -50 to +50 cents with a
  * needle that pivots from the bottom. Flat swings left, sharp swings right,
- * and a green band at the top marks in tune.
+ * and a green band at the top marks in tune. Twice as wide as it's tall: it
+ * fills the width, or less if the height is limited.
  *
  * [resting]: nothing is being heard. The needle rests at 0, faint, so the
  * dial is there but doesn't claim a reading (or look in tune).
@@ -57,7 +60,7 @@ fun Dial(
     val accidentalStyle = TextStyle(fontSize = 22.sp, color = Secondary)
 
     // The cents text says the same thing, so the dial is hidden from TalkBack.
-    Canvas(modifier.widthIn(max = 420.dp).fillMaxWidth().aspectRatio(2f).clearAndSetSemantics {}) {
+    Canvas(modifier.widthIn(max = DialMaxWidth).aspectRatio(2f).clearAndSetSemantics {}) {
         val dial = DialGeometry(size, density)
 
         // Ticks every 5 cents; longer at every 25, longest at 0.
