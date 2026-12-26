@@ -175,6 +175,12 @@ fun SongsButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/** [SongLabel]'s text stops growing here. */
+internal const val SongLabelMaxFontScale = 1.15f
+
+/** The height of [SongLabel]'s two lines, before font scaling. */
+internal val SongLabelTextHeight = 35.dp
+
 /**
  * The song picked from the list, with its capo and other details. One line
  * each, and its text stops growing at a point, so it stays clear of the
@@ -184,7 +190,7 @@ fun SongsButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 fun SongLabel(song: Song, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     CompositionLocalProvider(
-        LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f)),
+        LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(SongLabelMaxFontScale)),
     ) {
         Surface(
             shape = CircleShape,
