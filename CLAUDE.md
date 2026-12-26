@@ -55,13 +55,15 @@ Gradle 9.8, AGP 9.5 (built-in Kotlin 2.4), Compose BOM 2026.05. The Android sett
   - The tuner lives as long as the engine, so a pause keeps the checks. `close()` frees it on its thread.
 - **`tuner/TunerUiState`:** a snapshot of the tuner's getters, with the mapping helpers (`stateKind`, `tunedMask`).
 - **`tuner/TunerViewModel`** (`AndroidViewModel`): holds the engine, starts and stops its audio job, and saves the tuning in SharedPreferences (`tuningName`; names are ids, as on iOS) and whether it's a 12-string (`twelveString`).
+- **`tuner/Song`:** a song from TunerKit's `Song.all`, read through the bridge one value at a time (`Song.all()`), with its details text and search (`matches`). `songSections` groups them, the current tuning first. The search, sections and details follow the iOS app's `SongSection.swift`: change both together. The view model holds the picked song: it's never saved, clears when another tuning is picked, and never changes the 12-string setting.
 - **`ui/`**
   - **`MicrophonePermissionGate`:** asks for `RECORD_AUDIO`, and offers Settings once Android stops prompting.
   - **`TunerRoute`:** runs the microphone only while the app is visible, using `LifecycleStartEffect`, as on iOS. Back from the background, the checks clear; a configuration change keeps them.
   - **`TunerScreen`:** the iOS app's `TunerView` in Compose, laid out and coloured to match: the tuning picker (a "glass" pill with a menu, whose last item turns 12-string on and off), the "All strings in tune" banner, the note readout with the dial, and the string row (a 12-string's pairs stacked, thinner string on top; `heardStrings` lights every string with the heard note, since unison strings can't be told apart). The note's space is kept when there's no note, so the dial never moves. Celebrations pop the chips up low to high, glow, and buzz.
+  - **`SongList`:** `SongsButton` (top left), `SongListSheet` (search and sections) and `SongLabel`, which hangs below the picker without taking up height, because reserving space for it would move the dial.
   - **`Dial`:** the iOS `NeedleView` on a Canvas: ±50 cents over ±60°, ticks every 5, the ±2-cent green band, labels, and a needle that rests faint when nothing is heard.
   - **`Sunburst`:** the background and celebration glow. The cherry-burst gradient and the wood grain use the iOS app's colours, stops and seeded random draws, so both apps show the same grain. It's painted once per size into a bitmap, so animations don't redraw it. `MainActivity` puts it behind every screen.
-  - **`Marks`:** a check badge, a check and up/down chevrons, drawn so the app needs no icon library.
+  - **`Marks`:** a check badge, a check, up/down chevrons and the songs button's note, drawn so the app needs no icon library.
   - **`Theme`:** the iOS colours (`InTune`, `OutOfTune`, secondary text). `Glass` is a warm peach matched by sampling iOS's Liquid Glass over the sunburst.
 - **Screenshot mode** (debug builds only, `ScreenshotMode`): launch with a script of pitches in place of the microphone, for screenshots and for trying the screen on an emulator, whose microphone hears nothing. `audio/ScriptedInput` plays it in real time. The script format is the iOS app's, plus `-` for silence; see `ScreenshotMode.kt`.
   ```sh
@@ -83,5 +85,5 @@ The icon is the iOS app's icon, as an adaptive icon (`res/mipmap-anydpi/ic_launc
 - **Instrumented tests** (`app/src/androidTest`) run through the real Swift libraries on a device:
   - `AndroidTunerBridgeTest` calls `AndroidTuner` directly;
   - `TunerEngineTest` drives the engine with `SyntheticInput`, plucked strings in place of the microphone.
-- **JVM tests** (`app/src/test`) cover pure Kotlin only (state mapping, screenshot scripts, the cents text); they can't load the Swift libraries.
+- **JVM tests** (`app/src/test`) cover pure Kotlin only (state mapping, screenshot scripts, the cents text, the song list's search and grouping); they can't load the Swift libraries.
 - **The DSP and tuner-logic tests** live in TunerKit (`swift test`, and `scripts/android-test.sh --run` on Android).
