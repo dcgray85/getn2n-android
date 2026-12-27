@@ -65,7 +65,6 @@ Each step is `<MIDI note>:<cents>`, or `-` for silence, played for 1.5 seconds; 
 | `app/src/main/java/com/dcgray/getn2n/tuner/` | Runs TunerKit's tuner on a dedicated audio thread and publishes what to show. |
 | `app/src/main/java/com/dcgray/getn2n/ui/` | The Compose screens: the tuner, the dial, the sunburst, and the microphone permission. |
 | `app/build.gradle.kts` | The Gradle tasks that check out TunerKit and build its Swift code for Android. |
-| `scripts/make-icons.swift` | Makes the launcher and Play Store icons from the iOS app's icon. |
 | `store/` | The Play Store icon. |
 
 [CLAUDE.md](CLAUDE.md) explains the architecture, the Swift build and the tests.

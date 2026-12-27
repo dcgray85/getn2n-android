@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The iOS icon's tile colour. -->
-    <color name="ic_launcher_background">#08090D</color>
+    <color name="ic_launcher_background">#0F1012</color>
     <!-- The sunburst's amber (iOS: 0.80, 0.42, 0.22), for the window before Compose draws. -->
     <color name="sunburst_amber">#CC6B38</color>
 </resources>
