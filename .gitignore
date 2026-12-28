@@ -10,3 +10,8 @@ build/
 .cxx
 # TunerKit, checked out by the build (checkoutTunerKit)
 /.tunerkit/
+# Signing keys and their passwords never go in this repo, which is public
+*.jks
+*.keystore
+*.p12
+keystore.properties

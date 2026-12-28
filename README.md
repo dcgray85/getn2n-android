@@ -58,6 +58,34 @@ adb shell "am start -S -n com.dcgray.getn2n/.MainActivity --es screenshot '40:0,
 
 Each step is `<MIDI note>:<cents>`, or `-` for silence, played for 1.5 seconds; the last one holds. `--es tuningName 'Drop D'` starts in another tuning, and `--es twelveString true` on a 12-string. Release builds leave this out.
 
+## Test builds
+
+Release builds are signed with your own key, which stays outside this repo. Without one they still build, but come out unsigned, and Android won't install them.
+
+**Once:** make the key. It asks for a password.
+
+```sh
+keytool -genkeypair -keystore ~/getn2n-release.jks -storetype PKCS12 -alias getn2n -keyalg RSA -keysize 4096 -validity 10000 -dname 'CN=GetN2n'
+```
+
+Then add these lines to `~/.gradle/gradle.properties`, outside this repo (create the file if there isn't one):
+
+```properties
+getn2n.signing.storeFile=/Users/you/getn2n-release.jks
+getn2n.signing.password=the password
+```
+
+Back up the key and its password. Android only installs an update signed with the same key.
+
+**For each build:** raise `versionCode` in `app/build.gradle.kts`, then:
+
+```sh
+./gradlew assembleRelease    # app/build/outputs/apk/release/app-release.apk, to send to testers
+./gradlew bundleRelease      # app/build/outputs/bundle/release/app-release.aab, for Google Play
+```
+
+A phone with a debug build needs it uninstalled first, since that has a different key.
+
 ## The repo
 
 | Path | What |

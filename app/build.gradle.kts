@@ -220,6 +220,14 @@ val buildSwiftBridge = tasks.register<SwiftBridgeTask>("buildSwiftBridge") {
     javaOutput.set(layout.buildDirectory.dir("generated/swift/java"))
 }
 
+/**
+ * The release key, set in ~/.gradle/gradle.properties and never in this repo
+ * (see README.md, "Test builds"). Null without one: release builds still
+ * work, but come out unsigned.
+ */
+val signingStoreFile: String? = providers.gradleProperty("getn2n.signing.storeFile").orNull
+val signingPassword: String? = providers.gradleProperty("getn2n.signing.password").orNull
+
 android {
     namespace = "com.dcgray.getn2n"
     compileSdk {
@@ -239,8 +247,20 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (signingStoreFile != null) {
+            create("release") {
+                storeFile = file(signingStoreFile)
+                storePassword = signingPassword
+                keyAlias = "getn2n"
+                keyPassword = signingPassword    // the same: keytool's PKCS12 stores have one password
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
