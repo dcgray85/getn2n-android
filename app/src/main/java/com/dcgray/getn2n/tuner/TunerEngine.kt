@@ -24,10 +24,15 @@ import java.util.concurrent.Executors
  * It lives as long as the engine, so pausing and resuming the audio keeps
  * the checks; call [startOver] to clear them. The UI talks to it only
  * through [setTuning], [startOver] and [state].
+ *
+ * [onCheck] is called on that thread when a string earns its check, with what
+ * a screen reader should say. It returns how many milliseconds of sound the
+ * app is about to make: the tuner ignores the microphone until it's over.
  */
 class TunerEngine(
     tuningName: String,
     twelveString: Boolean,
+    private val onCheck: (String) -> Long = { 0 },
     private val openInput: () -> AudioInput,
 ) : AutoCloseable {
 
@@ -46,6 +51,9 @@ class TunerEngine(
     private var tunerSampleRate = 0
     private var tuning = tuningName
     private var tuningIsTwelveString = twelveString
+
+    /** When to listen again after a cue (System.nanoTime); null when not paused. */
+    private var pausedUntil: Long? = null
 
     private val _state = MutableStateFlow(stateBeforeAudio(tuningName, twelveString))
     val state: StateFlow<TunerUiState> = _state.asStateFlow()
@@ -95,10 +103,28 @@ class TunerEngine(
                 val count = input.read(chunk)
                 if (count < 0) return@withContext fail("The microphone stopped (error $count).")
                 applyCommands(tuner)
+                endPauseIfOver(tuner)
+                val checks = tuner.checksEarned
                 tuner.process(if (count == chunk.size) chunk else chunk.copyOf(count))
+                if (tuner.checksEarned > checks) cue(tuner)
                 publish(tuner)
             }
         }
+    }
+
+    /** Lets the app chime for the check just earned, and ignores the microphone meanwhile. */
+    private fun cue(tuner: AndroidTuner) {
+        val millis = onCheck(tuner.checkAnnouncement)
+        if (millis <= 0) return
+        pausedUntil = System.nanoTime() + millis * 1_000_000
+        tuner.setPaused(true)
+    }
+
+    private fun endPauseIfOver(tuner: AndroidTuner) {
+        val until = pausedUntil ?: return
+        if (System.nanoTime() - until < 0) return
+        pausedUntil = null
+        tuner.setPaused(false)
     }
 
     /** Frees the Swift tuner. Call once, after [run] has finished. */
@@ -121,6 +147,7 @@ class TunerEngine(
             arena = newArena
             tuner = it
             tunerSampleRate = sampleRate
+            pausedUntil = null      // it was the old tuner's
         }
     }
 
