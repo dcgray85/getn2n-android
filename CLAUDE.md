@@ -26,8 +26,10 @@ Gradle 9.8, AGP 9.5 (built-in Kotlin 2.4), Compose BOM 2026.05. The Android sett
 ./gradlew installDebug
 ./gradlew testDebugUnitTest            # JVM tests (state mapping)
 ./gradlew connectedDebugAndroidTest    # on a running emulator or device: the bridge and the engine
-./gradlew assembleRelease              # R8 on; needs a signing config to install
+./gradlew assembleRelease              # R8 on; signed only if there's a key
 ```
+
+**Signing:** `getn2n.signing.storeFile` and `getn2n.signing.password` in `~/.gradle/gradle.properties` name the release key (alias `getn2n`); README.md, "Test builds", says how to make it. Without them, release builds are unsigned (`app-release-unsigned.apk`). This repo is public: never put the key, its password or its path here.
 
 **Where TunerKit comes from:** GitHub, at the commit pinned in `gradle.properties` (`tunerkit.repository` and `tunerkit.revision`, a full hash). The `checkoutTunerKit` task clones it into `.tunerkit/TunerKit` (ignored by git) and checks out that commit. It needs the network only for the first build and when the revision changes. The folder survives `./gradlew clean`, so Swift's build cache does too. Treat it as the build's own copy: a checkout discards edits made in it.
 - **To change TunerKit and the app together,** add `tunerkit.dir=../TunerKit` to `local.properties` (or pass `-Ptunerkit.dir=../TunerKit`). The build then uses your checkout as it is, and skips `checkoutTunerKit`.
