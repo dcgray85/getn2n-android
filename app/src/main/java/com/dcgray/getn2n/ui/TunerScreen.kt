@@ -81,6 +81,7 @@ import kotlin.math.roundToInt
 fun TunerRoute(viewModel: TunerViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val song by viewModel.song.collectAsStateWithLifecycle()
+    val chimeOn by viewModel.chimeOn.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
     var stoppedInBackground by remember { mutableStateOf(false) }
 
@@ -97,6 +98,7 @@ fun TunerRoute(viewModel: TunerViewModel = viewModel()) {
     TunerScreen(
         state, viewModel.tuningNames, viewModel::selectTuning, viewModel::setTwelveString,
         viewModel.songs, song, viewModel::selectSong,
+        chimeOn, viewModel::setChimeOn,
     )
 }
 
@@ -110,6 +112,8 @@ fun TunerScreen(
     songs: List<Song> = emptyList(),
     song: Song? = null,
     onSelectSong: (Song) -> Unit = {},
+    chimeOn: Boolean = true,
+    onChime: (Boolean) -> Unit = {},
 ) {
     var showingSongs by rememberSaveable { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
@@ -129,7 +133,10 @@ fun TunerScreen(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     SongsButton(onClick = { showingSongs = true })
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        TuningPicker(state.tuningName, state.twelveString, tuningNames, onSelectTuning, onTwelveString)
+                        TuningPicker(
+                            state.tuningName, state.twelveString, tuningNames, onSelectTuning, onTwelveString,
+                            chimeOn, onChime,
+                        )
                     }
                     HelpButton()
                 }
@@ -161,7 +168,7 @@ private fun Modifier.hangBelow(gap: Dp) = layout { measurable, constraints ->
 
 /**
  * A pill showing the current tuning; tap it for the menu of tunings, with a
- * switch for 12-string guitars below them.
+ * switch for 12-string guitars below them, and one for the chime.
  */
 @Composable
 private fun TuningPicker(
@@ -170,6 +177,8 @@ private fun TuningPicker(
     names: List<String>,
     onSelect: (String) -> Unit,
     onTwelveString: (Boolean) -> Unit,
+    chimeOn: Boolean,
+    onChime: (Boolean) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -224,6 +233,18 @@ private fun TuningPicker(
                     expanded = false
                 },
                 modifier = Modifier.semantics { contentDescription = "12-String, " + if (twelveString) "on" else "off" },
+            )
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("Chime When in Tune", fontSize = 17.sp) },
+                leadingIcon = { Box(Modifier.width(18.dp)) { if (chimeOn) CheckMark() } },
+                onClick = {
+                    onChime(!chimeOn)
+                    expanded = false
+                },
+                modifier = Modifier.semantics {
+                    contentDescription = "Chime When in Tune, " + if (chimeOn) "on" else "off"
+                },
             )
         }
     }

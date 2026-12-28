@@ -81,6 +81,22 @@ class TunerEngineTest {
         }
     }
 
+    @Test fun aCheckCuesOnceAndIgnoresTheMicrophoneMeanwhile() {
+        val cues = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val input = SyntheticInput(listOf(pluck(a2), pluck(d3)))
+        TunerEngine("Standard", twelveString = false, onCheck = { cues += it; 60_000 }) { input }.use { engine ->
+            runBlocking {
+                val job = launch(kotlinx.coroutines.Dispatchers.Default) { engine.run() }
+                engine.awaitState { 1 in it.tunedStrings }
+                kotlinx.coroutines.delay(1_500)      // the D plays, unheard
+                job.cancel(); job.join()
+            }
+            assertEquals(listOf("A on the fifth string is now in tune."), cues)
+            assertEquals("A", engine.state.value.noteName)
+            assertEquals(setOf(1), engine.state.value.tunedStrings)
+        }
+    }
+
     @Test fun showsWhyTheMicrophoneCouldNotStart() {
         TunerEngine("Standard", twelveString = false) { throw AudioInputException("No microphone input is available.") }.use { engine ->
             runBlocking { engine.run() }
