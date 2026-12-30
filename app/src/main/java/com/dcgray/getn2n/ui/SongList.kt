@@ -6,16 +6,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -46,6 +52,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dcgray.getn2n.tuner.Song
@@ -55,6 +62,9 @@ import kotlinx.coroutines.launch
 /**
  * The songs in a sheet, grouped by tuning with the current one first, and a
  * search field. Tapping a song hands it to [onSelect] and closes the sheet.
+ *
+ * @param leftHalf The width of an open foldable's left half, for the sheet to
+ *   fill. Null for the usual sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,14 +73,26 @@ fun SongListSheet(
     tuningNames: List<String>,
     currentTuning: String,
     selected: Song?,
+    leftHalf: Dp?,
     onSelect: (Song) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    // The sheet centers itself in the window: move it from there to the
+    // middle of the left half.
+    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val shift = if (leftHalf != null) (leftHalf - windowWidth) / 2 else 0.dp
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        // Kept below the status bar from outside. Left to itself, the sheet
+        // pads its content by however much of the bar it's under, so a flick
+        // to the end of the list pushed it up, made it taller, and set it
+        // bouncing without end (Material 3 1.4.0).
+        modifier = Modifier.absoluteOffset(x = shift).statusBarsPadding(),
+        sheetMaxWidth = leftHalf ?: BottomSheetDefaults.SheetMaxWidth,
+        contentWindowInsets = { BottomSheetDefaults.windowInsets.only(WindowInsetsSides.Bottom) },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
         // Light status icons, as on the tuner: the sunburst shows above the sheet.

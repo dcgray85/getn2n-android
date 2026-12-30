@@ -116,6 +116,7 @@ fun TunerScreen(
     onChime: (Boolean) -> Unit = {},
 ) {
     var showingSongs by rememberSaveable { mutableStateOf(false) }
+    val leftHalf = leftHalfOfFoldable()    // read here, so it's known before the song list opens
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(state.celebrations) {
         if (state.celebrations > 0) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -151,7 +152,7 @@ fun TunerScreen(
 
     if (showingSongs) {
         SongListSheet(
-            songs, tuningNames, currentTuning = state.tuningName, selected = song,
+            songs, tuningNames, currentTuning = state.tuningName, selected = song, leftHalf = leftHalf,
             onSelect = onSelectSong, onDismiss = { showingSongs = false },
         )
     }
