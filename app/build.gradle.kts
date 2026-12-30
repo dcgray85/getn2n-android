@@ -240,7 +240,7 @@ android {
         applicationId = "com.dcgray.getn2n"   // same as the iOS bundle ID; permanent once on Google Play
         minSdk = providers.gradleProperty("tunerkit.apiLevel").get().toInt()
         targetSdk = 37
-        versionCode = 1
+        versionCode = 2
         versionName = "1.0"
 
         ndk { abiFilters += swiftAbis.keys }
@@ -292,6 +292,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.window)    // where a foldable's hinge is
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.runner)
